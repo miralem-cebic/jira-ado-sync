@@ -64,8 +64,9 @@ alternative that was considered. Versions live only in `Directory.Packages.props
 ## Releases
 
 A release is a `v*` tag on `main`, for example `v0.1.0`. The release workflow runs the gate again and creates the
-GitHub release with notes generated from the merged pull requests. Move the `[Unreleased]` entries of `CHANGELOG.md`
-under the new version in the pull request before tagging.
+GitHub release with notes generated from the merged pull requests. It attaches the SBOM of the Function,
+`jira-ado-sync-v0.1.0.cdx.json` (CycloneDX, written by `scripts/sbom.sh`). Move the `[Unreleased]` entries of
+`CHANGELOG.md` under the new version in the pull request before tagging.
 
 ## Licence
 

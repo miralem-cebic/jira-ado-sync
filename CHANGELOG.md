@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- SBOM for releases (baseline rule SEC-002): `scripts/sbom.sh` writes the bill of materials of the Function as
+  CycloneDX JSON, from the locked restore of `JiraAdoSync.Functions`. The release workflow attaches it to the GitHub
+  release as `jira-ado-sync-<tag>.cdx.json`; CI writes it on every change. The tool, CycloneDX, is pinned in
+  `.config/dotnet-tools.json` and listed in `docs/dependencies.md`.
+
 - Guide for the Jira button "Sync to ADO" (`docs/jira-sync-button.md`): an Automation rule that adds the label `sync-ado`,
   so that only chosen issues are synced. The check in the sync itself is on the roadmap.
 - Roadmap (`docs/roadmap.md`): phases from the walking skeleton (Functions host, REST clients, Table Storage state,
@@ -75,6 +80,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- engineering-baseline v0.6.0: the `conformance` job is pinned to the release commit and `baseline.json` to `0.6.0`.
+  Every rule the checker measures is `must` now, and waivers are gone, so `baseline.json` drops its empty `waivers`
+  list and `CLAUDE.md` no longer describes waivers. The project passes every `must` rule.
 - .NET SDK 11.0.100 (`global.json`) and `Microsoft.Extensions.Hosting` / `Microsoft.Extensions.Http` 11.0.0. The target
   stays `net10.0`. The tests use `JsonElement.Parse` instead of `JsonDocument.Parse(...).RootElement`, which the new
   analyzer CA2026 reports because it leaks the document.
