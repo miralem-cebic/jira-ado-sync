@@ -1,8 +1,7 @@
 {
-  "baseline": "0.2.0",
+  "baseline": "0.6.0",
   "ecosystems": ["csharp"],
   "topology": "hosted-db",
   "surface": "api",
-  "repo": "miralem-cebic/jira-ado-sync",
-  "waivers": []
+  "repo": "miralem-cebic/jira-ado-sync"
 }

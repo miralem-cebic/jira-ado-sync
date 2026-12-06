@@ -84,8 +84,9 @@ scripts/verify.sh                                 # the full gate, as CI runs it
 ```
 
 `scripts/verify.sh` restores from the lock files, builds with every warning as an error, runs the tests and checks the
-formatting. CI also runs ShellCheck on `scripts/*.sh`, a report of vulnerable packages, the Conventional Commit check of
-pull request titles and the engineering-baseline conformance check in strict mode.
+formatting. CI also runs ShellCheck on `scripts/*.sh`, writes the SBOM with `scripts/sbom.sh`, reports vulnerable
+packages and runs the Conventional Commit check of pull request titles and the engineering-baseline conformance check in
+strict mode.
 
 The storage tests run against Azurite only when `SYNC_TEST_STORAGE` is set. With Azurite running (see below):
 
@@ -242,7 +243,7 @@ storage is not implemented yet.
 | `src/JiraAdoSync.Functions/` | Azure Functions host: HTTP triggers, queue trigger, start-up configuration |
 | `tests/` | Unit and integration tests (xUnit v3), one project per layer |
 | `config/` | JSON Schema and example configuration |
-| `scripts/` | `verify.sh` (the gate), `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
+| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
 | `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
 
 The working agreement (test first, invariants, definition of done) is in [CLAUDE.md](CLAUDE.md).
@@ -251,7 +252,7 @@ The working agreement (test first, invariants, definition of done) is in [CLAUDE
 
 The quality rules follow [engineering-baseline](https://github.com/miralem-cebic/engineering-baseline). [baseline.json](baseline.json)
 sets the profile: ecosystem `csharp`, topology `hosted-db`, surface `api` (a webhook API without browser content, so the API
-header rules apply instead of the static-site ones). CI runs the conformance check of release v0.2.0 in strict mode; locally:
+header rules apply instead of the static-site ones). CI runs the conformance check of release v0.6.0 in strict mode; locally:
 
 ```bash
 npx github:miralem-cebic/engineering-baseline check
