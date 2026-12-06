@@ -32,6 +32,15 @@ uses these packages. The core and the Jira and ADO adapters use none of them. Th
 | `xunit.v3.mtp-v2` | Test framework on Microsoft.Testing.Platform | MSTest (Microsoft): xUnit v3 is what the other baseline projects use and measure | Apache 2.0 |
 | `NJsonSchema` 11.6.2, with its transitive `Newtonsoft.Json`, `Namotion.Reflection` and `NJsonSchema.Annotations` | Validates `config.example.json` and `config.schema.json` in `ConfigSchemaTests`, so the schema for editors and the loader cannot drift. Test only, not in the shipped package. NJsonSchema reads every schema as draft 4, so the schema uses only keywords that draft 4 and 2020-12 share | The base class library has no JSON Schema validator. JsonSchema.Net was considered: it supports draft 2020-12, but its binary package is offered under a maintenance-fee agreement for revenue-generating users with at least US$10,000 gross revenue (the source is MIT). A hand-written validator would test our own code | MIT (all four packages) |
 
+## Release tooling (not shipped)
+
+.NET tools run with `dotnet tool run`; their versions are pinned in `.config/dotnet-tools.json`, which Dependabot's NuGet
+updates cover.
+
+| Tool | Purpose | Native alternative considered | Licence |
+|---|---|---|---|
+| `CycloneDX` 6.3.2 (OWASP CycloneDX) | Writes the SBOM of the Function in `scripts/sbom.sh` (baseline rule SEC-002): every package in the restored closure of `JiraAdoSync.Functions`, with hashes and licences, as CycloneDX JSON. The release attaches it; CI writes it on every change | The SDK has no SBOM output. Microsoft's `sbom-tool` (`Microsoft.Sbom.DotNetTool`) was considered: it writes SPDX for a build output folder and finds the packages by scanning folders with Component Detection. CycloneDX reads the restore result of the project that ships, marks build-only packages (analyzers, the Functions SDK) as `excluded`, and writes the format engineering-baseline uses for its own releases | Apache-2.0 |
+
 ## Scripts (not shipped)
 
 The scripts in `scripts/` run outside the solution. `smoke-local.py` uses only the Python standard library. The replay script

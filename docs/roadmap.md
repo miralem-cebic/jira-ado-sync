@@ -112,7 +112,8 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
   access to the storage and the ADO organization, a lifecycle rule that deletes raw deliveries after seven days (ADR
   0004), and an alert on the poison queue. Documented in `docs/`
 - [ ] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery
-- [ ] SBOM for the released Function package (baseline rule SEC-002)
+- [x] SBOM for the released Function (baseline rule SEC-002): `scripts/sbom.sh` writes CycloneDX JSON of
+  `JiraAdoSync.Functions`, the release attaches it, CI writes it on every change
 - [ ] Release 0.1.0
 
 ## Phase 3: breadth
@@ -150,6 +151,8 @@ Ongoing work outside the phases.
   lock files; Dependabot moves the pin from now on
 - [x] HOS waivers removed: `baseline.json` declares `"surface": "api"` (engineering-baseline ADR 7), so the
   static-host header rules no longer apply. The API header rules `HOS-009..012` take their place (Phase 1)
+- [x] Conformance on engineering-baseline v0.6.0: every measured rule is `must` and waivers are gone (baseline ADR 11).
+  The one rule that failed, `SEC-002`, is met by the release SBOM
 
 ## Later
 
