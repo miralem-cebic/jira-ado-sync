@@ -20,3 +20,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0009](0009-maximum-webhook-body-size.md) | Maximum size of a webhook body | Accepted |
 | [0010](0010-delivery-queue-retry-and-poison.md) | Retry window and poison queue of the delivery queue | Accepted |
 | [0011](0011-flex-consumption-and-bicep.md) | Flex Consumption, provisioned with Bicep | Accepted |
+| [0012](0012-tolerate-unmapped-jira-states.md) | Tolerate Jira states without an ADO counterpart | Accepted |

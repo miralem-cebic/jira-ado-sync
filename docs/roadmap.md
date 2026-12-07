@@ -101,6 +101,9 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
   by hand in the portal ([deployment.md](deployment.md), option C). It answers an unsigned delivery with `401` and a
   signed one with `202`, and the processor handles the delivery. The Jira service account and webhook are set up with
   the Jira administrators next, then the ADO service hook and identity
+- [x] Tolerate Jira states without an ADO counterpart: `ignoreJiraStates` on each mapping
+  ([ADR 0012](adr/0012-tolerate-unmapped-jira-states.md)). Title, description and assignee sync while an issue sits in
+  an ignored state; the state syncs in neither direction, and the echo is stopped by the hash check as well
 - [ ] Record one real delivery per event type (Jira webhook, ADO service hook) and keep it as a fixture without personal
   data. Confirm the `X-Hub-Signature` format of Jira (ADR 0006), and whether `resource.revision.fields` carries the full
   state. The ADO parser is defensive until then
@@ -146,6 +149,8 @@ Each item brings its configuration, schema and loader validation along; nothing 
 - [ ] Iterations: Jira sprint to ADO iteration. Decision: by name or by a table in the configuration (DESIGN.md
   section 11)
 
+- [ ] Keep the Jira status when an ADO change of title or description arrives while the Jira issue is in an ignored
+  state. Today the write moves the issue out of that state (ADR 0012). Needs the last Jira status in `SyncItems`
 - - [ ] Status changes that need several Jira transitions: today a status without a direct transition from the current
   state throws, so the event is retried and ends in the poison queue
 

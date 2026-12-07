@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `ignoreJiraStates` on each project mapping ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)): Jira
+  statuses without an ADO counterpart, such as `On Hold`. While an issue sits in one of them, title, description and
+  assignee sync, the state does not, in either direction. The loader rejects empty, duplicate and also-mapped entries.
+  The echo of a write from an ignored state is stopped by the hash check too, not only by the identity.
 - Deployment to Azure ([ADR 0011](docs/adr/0011-flex-consumption-and-bicep.md), `docs/deployment.md`): the Bicep
   template `infra/main.bicep` (Function App on Flex Consumption, storage account with the lifecycle rule for raw
   deliveries, Key Vault with RBAC, Application Insights, Log Analytics, the Key Vault roles), the script

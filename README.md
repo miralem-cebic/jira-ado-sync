@@ -136,6 +136,7 @@ at it). The loader rejects unknown properties and reports every error at once.
 | `conflictPolicy` | `lastWriteWins` |
 | `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true` |
 | `projectMappings[]` | `jiraProject`, `adoProject`, `areaPath` and a one-to-one `statusMap`. Unmapped statuses are not synced |
+| `projectMappings[].ignoreJiraStates` | Optional. Jira statuses without an ADO counterpart, such as `On Hold`: title, description and assignee still sync, the state does not, in either direction ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)) |
 
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
 or from Azure Key Vault.
