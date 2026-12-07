@@ -13,6 +13,12 @@ appsettings.Development.json
 .env.*
 !.env.example
 
+# Configuration and deployment parameters of an installation, and publish output
+config/config.json
+infra/*.parameters.json
+publish/
+publish.zip
+
 # OS and editor files
 .DS_Store
 Thumbs.db

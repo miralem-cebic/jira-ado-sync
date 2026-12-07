@@ -1,7 +1,7 @@
 # Roadmap
 
 jira-ado-sync keeps Jira Cloud issues and Azure DevOps work items in step, in both directions, as an Azure Function.
-The design is in [DESIGN.md](DESIGN.md); this file plans the way there. Status: 14 November 2026.
+The design is in [DESIGN.md](DESIGN.md); this file plans the way there. Status: 7 December 2026.
 
 Legend: `[ ]` open · `[~]` in progress · `[x]` done · `[!]` blocked
 
@@ -16,6 +16,9 @@ Legend: `[ ]` open · `[~]` in progress · `[x]` done · `[!]` blocked
 - **Real payloads beat documentation.** Where the vendor documentation is ambiguous, a recorded delivery becomes a test
   fixture and decides.
 - Every phase ends with something that runs and can be shown.
+- **A DevOps tool for developers.** A team installs it in its own subscription with one script or one workflow run,
+  configures it in one file and runs it with the runbooks here. What a developer needs to do that is part of the
+  project, not a side note (section "Developer experience").
 
 ## Releases
 
@@ -94,8 +97,10 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 
 ## Phase 2: real systems
 
-- [!] Sandbox: one throwaway Jira project, one throwaway ADO project and a mapping between them. Blocked until the Jira
-  site URL and the ADO organization and projects are known; needed only for tests against real systems
+- [~] Sandbox: one Jira project, one ADO project and a mapping between them. A first installation runs on Azure, made
+  by hand in the portal ([deployment.md](deployment.md), option C). It answers an unsigned delivery with `401` and a
+  signed one with `202`, and the processor handles the delivery. The Jira service account and webhook are set up with
+  the Jira administrators next, then the ADO service hook and identity
 - [ ] Record one real delivery per event type (Jira webhook, ADO service hook) and keep it as a fixture without personal
   data. Confirm the `X-Hub-Signature` format of Jira (ADR 0006), and whether `resource.revision.fields` carries the full
   state. The ADO parser is defensive until then
@@ -104,13 +109,22 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 - - [ ] Record real Jira and ADO REST responses (issue read, transition, work item read, PATCH) and replace the
   documented shapes in the contract tests. Confirm the status code of a failed `/rev` test. Carried over from Phase 1,
   which tests against the documented shapes
-- [ ] Decision: register the Jira webhook per project or globally (DESIGN.md section 11; depends on the admin rights of
-  the person installing it)
+- [ ] Decision: register the Jira webhook per project or globally (DESIGN.md section 11). Proposed: one admin webhook
+  for the site, created in the Jira settings, with a JQL filter on the mapped projects. The REST registration is meant
+  for OAuth 2.0 and Connect apps, and those webhooks expire after 30 days. Decided when the Jira administrators register
+  it
 - [ ] Webhook operations: a timer function (or a runbook) refreshes the REST-registered Jira webhooks, which expire
   after 30 days. Someone checks the ADO Service Hooks page for subscriptions on probation or disabled (ADR 0003)
-- [ ] Deployment example as infrastructure as code: Function app, storage account, Key Vault, managed identity with
-  access to the storage and the ADO organization, a lifecycle rule that deletes raw deliveries after seven days (ADR
-  0004), and an alert on the poison queue. Documented in `docs/`
+- [x] Deployment as infrastructure as code ([ADR 0011](adr/0011-flex-consumption-and-bicep.md)): `infra/main.bicep`
+  with the Function App on Flex Consumption, storage account, Key Vault, managed identity with access to the secrets,
+  Application Insights, and the lifecycle rule that deletes raw deliveries after seven days (ADR 0004). CI compiles it
+  and fails on any diagnostic. Access of the identity to the ADO organization is a step in ADO
+  ([deployment.md](deployment.md), "After the deployment")
+- [x] Deployment script and workflow: `scripts/deploy-azure.sh` deploys the resources, creates the missing secrets,
+  uploads the code with the configuration and checks it with an unsigned and a signed delivery. The workflow `Deploy`
+  runs it with OpenID Connect. Tested against stubbed commands; the first run against a real subscription is open
+- [x] Manual deployment in the Azure portal, documented step by step ([deployment.md](deployment.md), option C)
+- [ ] Alert on the poison queue (ADR 0010), as part of the template
 - [ ] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery
 - [ ] SBOM for the released Function package (baseline rule SEC-002)
 - [ ] Release 0.1.0
@@ -141,6 +155,22 @@ DESIGN.md section 7. v1 is `lastWriteWins`.
 
 - [ ] `sourceOfTruthPerField`: each field is owned by one side, for example status by ADO and description by Jira
 - [ ] `flagForReview`: when both sides changed since the last sync, comment on both items and skip the write
+
+## Developer experience
+
+jira-ado-sync grows into a DevOps tool that developers install and run themselves. These items make that easier; they
+run alongside the phases.
+
+- [x] Infrastructure as code, a deployment script, a deployment workflow with OpenID Connect and a manual path through
+  the portal ([deployment.md](deployment.md))
+- [ ] First automated deployment into a fresh resource group, from the script and from the workflow
+- [ ] Validate a configuration file before deploying, with the loader itself (for example a `validate` command), so a
+  placeholder or a cut-off paste is found before the upload and not by a host that does not start
+- [ ] Release package: the release workflow builds the Function package, with the SBOM of Phase 2, and a deployment
+  uses a released package instead of building from a checkout
+- [ ] Identity-based access to storage, so the storage account no longer needs shared keys (ADR 0008, ADR 0011)
+- [ ] Bootstrap for the deploy identity of the workflow (app registration, federated credential, roles), today a list
+  of commands in [deployment.md](deployment.md)
 
 ## Maintenance
 
@@ -175,6 +205,6 @@ Ongoing work outside the phases.
 | Retry strategy and limits | Phase 1 | DESIGN.md, section 11 |
 | Webhook authentication per source: decided, [ADR 0006](adr/0006-webhook-authentication.md) | Phase 1 | DESIGN.md, section 9 |
 | JSON Schema check in tests: NJsonSchema, decided (`docs/dependencies.md`) | Phase 1 | Loader and schema can drift |
-| Sandbox systems: Jira site, ADO organization and projects | Phase 2 | Needed for tests against real systems |
-| Jira webhook per project or global | Phase 2 | DESIGN.md, section 11 |
+| Sandbox systems: Jira site, ADO organization and projects: known, first installation on Azure | Phase 2 | Needed for tests against real systems |
+| Jira webhook per project or global: proposed, one admin webhook with a JQL filter | Phase 2 | DESIGN.md, section 11 |
 | Iteration mapping by name or by table | Phase 3 | DESIGN.md, section 11 |

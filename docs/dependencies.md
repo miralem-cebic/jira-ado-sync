@@ -42,3 +42,11 @@ needs the two packages below, pinned in `scripts/requirements-replay.txt`.
 | `azure-storage-queue` 12.14.1 | Reads and sends the messages of the poison queue in `scripts/replay-poison.py` (ADR 0010) | The REST API directly: rejected, the SDK does the signing and the Base64 encoding of the queue trigger | MIT |
 | `azure-storage-blob` 12.24.0 | Checks that the raw body of a poison message still exists (ADR 0010) | The REST API directly, as above | MIT |
 
+## Infrastructure and deployment (not shipped)
+
+`infra/` and the deployment script use tools, not packages. Nothing of them is part of the Function package.
+
+| Tool | Purpose | Native alternative considered | Licence |
+|---|---|---|---|
+| Azure CLI | Deploys the template, writes the Key Vault secrets and uploads the package (`scripts/deploy-azure.sh`, workflow `Deploy`). Preinstalled on the GitHub runners | The ARM REST API directly: rejected, the CLI does the login, the Bicep compilation and the zip upload | MIT |
+| Bicep CLI 0.49.2 | Compiles `infra/main.bicep`; CI pins the version (`scripts/check-infra.sh`) | ARM JSON templates: rejected, they are harder to read and review. Terraform: rejected, it needs a state backend and another tool (ADR 0011) | MIT |

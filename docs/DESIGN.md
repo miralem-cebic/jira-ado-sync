@@ -59,6 +59,9 @@ Components:
 The projects map to these components: `JiraAdoSync.Core` (pure: sync engine, parsers, ports), `JiraAdoSync.Adapters`
 (REST clients and retry), `JiraAdoSync.Azure` (storage and delivery handling) and `JiraAdoSync.Functions` (host and triggers).
 
+Deployment: the Function runs on the Flex Consumption plan. `infra/main.bicep` describes the Azure resources, and
+`scripts/deploy-azure.sh` deploys them with the code (ADR 0011, `docs/deployment.md`).
+
 ## 4. Data model
 
 Table `SyncItems`, one row per linked pair:
@@ -110,9 +113,9 @@ See `config/config.example.json`. Key points:
 
 Secrets never live in the config file.
 
-- **Jira:** API token of a dedicated service account. Stored as an app setting or in Key Vault.
+- **Jira:** API token of a dedicated service account. Stored in Key Vault; the app setting references it.
 - **ADO:** Managed Identity of the Function, granted access to the ADO organization. A PAT is supported for local testing only.
-- **Settings:** the configuration names the settings for the Jira API token and webhook secret, and for the ADO service hook credentials (`jira.apiTokenSetting`, `jira.webhookSecretSetting`, `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting`). The host reads them at startup.
+- **Settings:** the configuration names the settings for the Jira API token and webhook secret, and for the ADO service hook credentials (`jira.apiTokenSetting`, `jira.webhookSecretSetting`, `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting`). The host reads them at startup. In Azure they are Key Vault references (`@Microsoft.KeyVault(...)`); the deployment script generates the webhook secret and the service hook password (ADR 0011).
 - **Webhook authentication:** per source. Jira signs deliveries of admin webhooks that have a secret with an HMAC in the
   `X-Hub-Signature` header. ADO sends basic authentication, which must use HTTPS. Requests without a valid credential are
   rejected. The exact checks are in ADR 0006.

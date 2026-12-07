@@ -34,6 +34,15 @@ jobs:
             exit 1
           fi
 
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The runner has the Azure CLI. The Bicep version is pinned, so a new release cannot add warnings unseen.
+      - run: az bicep install --version v0.49.2
+      # Compiles infra/main.bicep; any diagnostic, warnings included, fails the job.
+      - run: scripts/check-infra.sh
+
   pr-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

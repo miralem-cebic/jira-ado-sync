@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Deployment to Azure ([ADR 0011](docs/adr/0011-flex-consumption-and-bicep.md), `docs/deployment.md`): the Bicep
+  template `infra/main.bicep` (Function App on Flex Consumption, storage account with the lifecycle rule for raw
+  deliveries, Key Vault with RBAC, Application Insights, Log Analytics, the Key Vault roles), the script
+  `scripts/deploy-azure.sh` (resources, missing secrets, code with the configuration, and a check with an unsigned and a
+  signed delivery) and the workflow `Deploy` (started by hand, OpenID Connect login, no stored Azure credential). The
+  manual path through the Azure portal is documented step by step.
+- CI job `infra`: compiles the Bicep template with a pinned Bicep version and fails on any diagnostic
+  (`scripts/check-infra.sh`).
 - Guide for the Jira button "Sync to ADO" (`docs/jira-sync-button.md`): an Automation rule that adds the label `sync-ado`,
   so that only chosen issues are synced. The check in the sync itself is on the roadmap.
 - Roadmap (`docs/roadmap.md`): phases from the walking skeleton (Functions host, REST clients, Table Storage state,
@@ -75,6 +83,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- README and roadmap describe the first installation on Azure and the project as a DevOps tool for developers. The
+  roadmap has a section "Developer experience", and the Jira webhook is proposed as one admin webhook with a JQL
+  filter, because REST-registered webhooks are meant for OAuth 2.0 and Connect apps and expire after 30 days.
 - .NET SDK 11.0.100 (`global.json`) and `Microsoft.Extensions.Hosting` / `Microsoft.Extensions.Http` 11.0.0. The target
   stays `net10.0`. The tests use `JsonElement.Parse` instead of `JsonDocument.Parse(...).RootElement`, which the new
   analyzer CA2026 reports because it leaks the document.
