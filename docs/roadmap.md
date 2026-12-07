@@ -129,7 +129,8 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 - [x] Manual deployment in the Azure portal, documented step by step ([deployment.md](deployment.md), option C)
 - [ ] Alert on the poison queue (ADR 0010), as part of the template
 - [ ] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery
-- [ ] SBOM for the released Function package (baseline rule SEC-002)
+- [x] SBOM for the released Function (baseline rule SEC-002): `scripts/sbom.sh` writes CycloneDX JSON of
+  `JiraAdoSync.Functions`, the release attaches it, CI writes it on every change
 - [ ] Release 0.1.0
 
 ## Phase 3: breadth
@@ -171,8 +172,8 @@ run alongside the phases.
 - [ ] First automated deployment into a fresh resource group, from the script and from the workflow
 - [ ] Validate a configuration file before deploying, with the loader itself (for example a `validate` command), so a
   placeholder or a cut-off paste is found before the upload and not by a host that does not start
-- [ ] Release package: the release workflow builds the Function package, with the SBOM of Phase 2, and a deployment
-  uses a released package instead of building from a checkout
+- [ ] Release package: the release workflow builds the Function package next to its SBOM, and a deployment uses a
+  released package instead of building from a checkout
 - [ ] Identity-based access to storage, so the storage account no longer needs shared keys (ADR 0008, ADR 0011)
 - [ ] Bootstrap for the deploy identity of the workflow (app registration, federated credential, roles), today a list
   of commands in [deployment.md](deployment.md)
@@ -185,6 +186,8 @@ Ongoing work outside the phases.
   lock files; Dependabot moves the pin from now on
 - [x] HOS waivers removed: `baseline.json` declares `"surface": "api"` (engineering-baseline ADR 7), so the
   static-host header rules no longer apply. The API header rules `HOS-009..012` take their place (Phase 1)
+- [x] Conformance on engineering-baseline v0.6.0: every measured rule is `must` and waivers are gone (baseline ADR 11).
+  The one rule that failed, `SEC-002`, is met by the release SBOM
 
 ## Later
 

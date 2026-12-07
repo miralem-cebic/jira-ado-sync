@@ -46,8 +46,8 @@ After changing a package version in `Directory.Packages.props`, run `dotnet rest
 `CHANGELOG.md` has an entry under `[Unreleased]`. README, `docs/DESIGN.md` and the configuration schema and example
 match the change. Commits and PR titles are Conventional Commits; PRs are squash-merged.
 
-CI runs more than `scripts/verify.sh`: ShellCheck, the vulnerable package report, `pr-title` and `conformance`
-(engineering-baseline in strict mode).
+CI runs more than `scripts/verify.sh`: ShellCheck, the SBOM (`scripts/sbom.sh`), the vulnerable package report, the
+Bicep check (`scripts/check-infra.sh`, job `infra`), `pr-title` and `conformance` (engineering-baseline in strict mode).
 
 ## Layout
 
@@ -59,12 +59,14 @@ CI runs more than `scripts/verify.sh`: ShellCheck, the vulnerable package report
 | `src/JiraAdoSync.Core/Model/` | Side-neutral types: `CanonicalItem`, `SyncEvent`, `SyncState` |
 | `tests/JiraAdoSync.Core.Tests/` | Unit tests; the shipped `config.example.json` is tested too |
 | `config/` | JSON Schema and example configuration |
+| `infra/`, `scripts/deploy-azure.sh` | Azure resources in Bicep and the deployment ([docs/deployment.md](docs/deployment.md)) |
 | `docs/DESIGN.md`, `docs/roadmap.md`, `docs/adr/` | Architecture, plan and decisions (`/add-adr`) |
 
 ## Engineering baseline
 
 The project follows [engineering-baseline](https://github.com/miralem-cebic/engineering-baseline): profile `csharp`,
 topology `hosted-db`, surface `api` (`baseline.json`). The `conformance` job in `ci.yml` pins the release; change
-`"baseline"` in `baseline.json` in the same pull request. A waiver there needs a reason and an expiry date. A C#
+`"baseline"` in `baseline.json` in the same pull request. There are no waivers (since 0.6.0): a rule the project cannot
+meet yet keeps the previous pin until it is fixed, and a rule that is wrong for the project is fixed upstream. A C#
 finding that applies beyond this repository (build settings, analyzers, `.editorconfig`, `BannedSymbols.txt`, test
 projects) also goes upstream as a pull request to engineering-baseline.

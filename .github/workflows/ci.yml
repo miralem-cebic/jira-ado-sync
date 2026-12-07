@@ -23,6 +23,10 @@ jobs:
       - run: shellcheck scripts/*.sh
       # Locked restore, build (warnings are errors), tests, dotnet format --verify-no-changes.
       - run: scripts/verify.sh
+      # SEC-002: the release attaches this SBOM. Writing it here too means a broken SBOM step shows up in the pull
+      # request, not first at the release tag.
+      - name: SBOM
+        run: scripts/sbom.sh "0.0.0-ci" "$RUNNER_TEMP/jira-ado-sync.cdx.json"
       # NuGetAudit already fails the restore on a known vulnerability (CSH-013). This lists every vulnerable
       # package by name, transitive ones included, so the report says what to update.
       - name: Vulnerable packages
@@ -61,6 +65,6 @@ jobs:
   conformance:
     # Commit of a release, tag in a comment (SEC-004). The checker runs from the same commit, so this line pins the
     # rules too; Dependabot moves it. Change "baseline" in baseline.json in the same pull request.
-    uses: miralem-cebic/engineering-baseline/.github/workflows/conformance.yml@a7e3acb3d2adb28d6a42d9c335bd35f2916d0e2c # v0.2.0
+    uses: miralem-cebic/engineering-baseline/.github/workflows/conformance.yml@54e2ab0898b8c10c7f460f6d43a58f68dd013397 # v0.6.0
     with:
       strict: true
