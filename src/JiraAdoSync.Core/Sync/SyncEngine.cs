@@ -27,8 +27,10 @@ public static class SyncEngine
         var features = mapping.Features;
 
         // 2. Translate the status into the canonical (Jira) vocabulary.
+        //    A Jira event in an ignored state drops status from the canonical item, so title,
+        //    description and assignee still flow and no ADO state is written (ADR 0012).
         string? jiraStatus = null;
-        if (features.Status)
+        if (features.Status && !IsInIgnoredJiraState(evt, mapping))
         {
             jiraStatus = evt.Source == Side.Ado
                 ? mapping.ToJiraStatus(evt.Status ?? string.Empty)
@@ -57,6 +59,16 @@ public static class SyncEngine
                 return new SyncDecision.Skip(SkipReason.NoChange);
             }
 
+            // 4a. A sync from an ignored Jira state stored its hash without a status (ADR 0012). An ADO event that
+            //     differs from it only by carrying a status is the echo of that write, or a state change while the
+            //     Jira issue is parked. Neither is written, so the echo cannot move the Jira issue out of that state.
+            if (evt.Source == Side.Ado
+                && item.JiraStatus is not null
+                && string.Equals(state.LastSyncedHash, (item with { JiraStatus = null }).Hash(), StringComparison.Ordinal))
+            {
+                return new SyncDecision.Skip(SkipReason.NoChange);
+            }
+
             // 5. Last write wins: an event older than the last applied change is stale.
             if (evt.ChangedAt < state.LastChangedAt)
             {
@@ -66,6 +78,9 @@ public static class SyncEngine
 
         return new SyncDecision.Apply(item, hash);
     }
+
+    private static bool IsInIgnoredJiraState(SyncEvent evt, ProjectMapping mapping) =>
+        evt.Source == Side.Jira && evt.Status is not null && mapping.IsIgnoredJiraStatus(evt.Status);
 
     private static string? MapJiraStatus(string? jiraStatus, ProjectMapping mapping)
     {

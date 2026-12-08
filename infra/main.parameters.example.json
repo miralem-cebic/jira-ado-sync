@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "baseName": {
+      "value": "jira-ado-sync"
+    },
+    "tags": {
+      "value": {
+        "project": "jira-ado-sync"
+      }
+    },
+    "rawDeliveryRetentionDays": {
+      "value": 7
+    },
+    "maximumInstanceCount": {
+      "value": 40
+    }
+  }
+}

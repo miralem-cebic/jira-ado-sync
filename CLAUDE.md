@@ -46,8 +46,8 @@ After changing a package version in `Directory.Packages.props`, run `dotnet rest
 `CHANGELOG.md` has an entry under `[Unreleased]`. README, `docs/DESIGN.md` and the configuration schema and example
 match the change. Commits and PR titles are Conventional Commits; PRs are squash-merged.
 
-CI runs more than `scripts/verify.sh`: ShellCheck, the SBOM (`scripts/sbom.sh`), the vulnerable package report,
-`pr-title` and `conformance` (engineering-baseline in strict mode).
+CI runs more than `scripts/verify.sh`: ShellCheck, the SBOM (`scripts/sbom.sh`), the vulnerable package report, the
+Bicep check (`scripts/check-infra.sh`, job `infra`), `pr-title` and `conformance` (engineering-baseline in strict mode).
 
 ## Layout
 
@@ -59,6 +59,7 @@ CI runs more than `scripts/verify.sh`: ShellCheck, the SBOM (`scripts/sbom.sh`),
 | `src/JiraAdoSync.Core/Model/` | Side-neutral types: `CanonicalItem`, `SyncEvent`, `SyncState` |
 | `tests/JiraAdoSync.Core.Tests/` | Unit tests; the shipped `config.example.json` is tested too |
 | `config/` | JSON Schema and example configuration |
+| `infra/`, `scripts/deploy-azure.sh` | Azure resources in Bicep and the deployment ([docs/deployment.md](docs/deployment.md)) |
 | `docs/DESIGN.md`, `docs/roadmap.md`, `docs/adr/` | Architecture, plan and decisions (`/add-adr`) |
 
 ## Engineering baseline

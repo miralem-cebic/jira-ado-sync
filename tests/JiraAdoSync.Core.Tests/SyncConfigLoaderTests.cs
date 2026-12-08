@@ -177,6 +177,51 @@ public class SyncConfigLoaderTests
     }
 
     [Fact]
+    public void IgnoreJiraStatesAreLoaded()
+    {
+        var result = SyncConfigLoader.Parse(WithIgnoreJiraStates("[\"Backlog\", \"On Hold\"]"));
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        var mapping = result.Config!.ProjectMappings[0];
+        Assert.Equal(2, mapping.IgnoreJiraStates.Count);
+        Assert.True(mapping.IsIgnoredJiraStatus("On Hold"));
+        Assert.False(mapping.IsIgnoredJiraStatus("To Do"));
+    }
+
+    [Fact]
+    public void IgnoreJiraStatesOverlappingWithStatusMapIsRejected()
+    {
+        var result = SyncConfigLoader.Parse(WithIgnoreJiraStates("[\"To Do\"]"));
+
+        Assert.False(result.IsValid);
+        Assert.Contains("both mapped and ignored", string.Join(" ", result.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DuplicateIgnoreJiraStatesAreRejected()
+    {
+        var result = SyncConfigLoader.Parse(WithIgnoreJiraStates("[\"On Hold\", \"On Hold\"]"));
+
+        Assert.False(result.IsValid);
+        Assert.Contains("listed more than once", string.Join(" ", result.Errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BlankIgnoreJiraStateEntryIsRejected()
+    {
+        var result = SyncConfigLoader.Parse(WithIgnoreJiraStates("[\"   \"]"));
+
+        Assert.False(result.IsValid);
+        Assert.Contains("non-empty", string.Join(" ", result.Errors), StringComparison.Ordinal);
+    }
+
+    private static string WithIgnoreJiraStates(string list) =>
+        ValidJson.Replace(
+            "\"statusMap\": { \"To Do\": \"New\", \"In Progress\": \"Active\", \"Done\": \"Closed\" }",
+            "\"statusMap\": { \"To Do\": \"New\", \"In Progress\": \"Active\", \"Done\": \"Closed\" }, \"ignoreJiraStates\": " + list,
+            StringComparison.Ordinal);
+
+    [Fact]
     public void EmptyProjectMappingsAreRejected()
     {
         var json = """

@@ -9,11 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `ignoreJiraStates` on each project mapping ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)): Jira
+  statuses without an ADO counterpart, such as `On Hold`. While an issue sits in one of them, title, description and
+  assignee sync, the state does not, in either direction. The loader rejects empty, duplicate and also-mapped entries.
+  The echo of a write from an ignored state is stopped by the hash check too, not only by the identity.
+- Deployment to Azure ([ADR 0011](docs/adr/0011-flex-consumption-and-bicep.md), `docs/deployment.md`): the Bicep
+  template `infra/main.bicep` (Function App on Flex Consumption, storage account with the lifecycle rule for raw
+  deliveries, Key Vault with RBAC, Application Insights, Log Analytics, the Key Vault roles), the script
+  `scripts/deploy-azure.sh` (resources, missing secrets, code with the configuration, and a check with an unsigned and a
+  signed delivery) and the workflow `Deploy` (started by hand, OpenID Connect login, no stored Azure credential). The
+  manual path through the Azure portal is documented step by step.
+- CI job `infra`: compiles the Bicep template with a pinned Bicep version and fails on any diagnostic
+  (`scripts/check-infra.sh`).
 - SBOM for releases (baseline rule SEC-002): `scripts/sbom.sh` writes the bill of materials of the Function as
   CycloneDX JSON, from the locked restore of `JiraAdoSync.Functions`. The release workflow attaches it to the GitHub
   release as `jira-ado-sync-<tag>.cdx.json`; CI writes it on every change. The tool, CycloneDX, is pinned in
   `.config/dotnet-tools.json` and listed in `docs/dependencies.md`.
-
 - Guide for the Jira button "Sync to ADO" (`docs/jira-sync-button.md`): an Automation rule that adds the label `sync-ado`,
   so that only chosen issues are synced. The check in the sync itself is on the roadmap.
 - Roadmap (`docs/roadmap.md`): phases from the walking skeleton (Functions host, REST clients, Table Storage state,
@@ -80,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- README and roadmap describe the first installation on Azure and the project as a DevOps tool for developers. The
+  roadmap has a section "Developer experience", and the Jira webhook is proposed as one admin webhook with a JQL
+  filter, because REST-registered webhooks are meant for OAuth 2.0 and Connect apps and expire after 30 days.
 - engineering-baseline v0.6.0: the `conformance` job is pinned to the release commit and `baseline.json` to `0.6.0`.
   Every rule the checker measures is `must` now, and waivers are gone, so `baseline.json` drops its empty `waivers`
   list and `CLAUDE.md` no longer describes waivers. The project passes every `must` rule.
