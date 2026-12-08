@@ -1,0 +1,88 @@
+name: Deploy
+
+# Deploys to Azure with scripts/deploy-azure.sh (docs/deployment.md, ADR 0011). Started by hand. A GitHub environment
+# holds the variables of one installation; none of them is a secret. The login uses OpenID Connect, so no Azure
+# credential is stored in GitHub.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub environment that holds the variables of the installation
+        required: true
+        default: azure
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      AZURE_DEPLOYER_OBJECT_ID: ${{ vars.AZURE_DEPLOYER_OBJECT_ID }}
+      SYNC_CONFIG_JSON: ${{ vars.SYNC_CONFIG_JSON }}
+      INFRA_PARAMETERS_JSON: ${{ vars.INFRA_PARAMETERS_JSON }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Check the variables of the environment
+        run: |
+          missing=0
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP AZURE_LOCATION \
+            AZURE_DEPLOYER_OBJECT_ID SYNC_CONFIG_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Variable $name is not set in the environment $TARGET_ENVIRONMENT."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # Native login instead of a third-party action: the runner has the Azure CLI.
+      - name: Sign in to Azure with OpenID Connect
+        run: |
+          token="$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)"
+          echo "::add-mask::$token"
+          az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
+            --federated-token "$token" --output none
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+          # The federated token lives a few minutes only. Fetch the Key Vault token now, while it is valid.
+          az account get-access-token --resource https://vault.azure.net --output none
+
+      - name: Write the configuration
+        run: |
+          printf '%s\n' "$SYNC_CONFIG_JSON" > "$RUNNER_TEMP/config.json"
+          if [ -n "$INFRA_PARAMETERS_JSON" ]; then
+            printf '%s\n' "$INFRA_PARAMETERS_JSON" > "$RUNNER_TEMP/parameters.json"
+          fi
+
+      - name: Deploy
+        run: |
+          parameters=()
+          if [ -f "$RUNNER_TEMP/parameters.json" ]; then
+            parameters=("$RUNNER_TEMP/parameters.json")
+          fi
+          DEPLOYER_OBJECT_ID="$AZURE_DEPLOYER_OBJECT_ID" \
+            scripts/deploy-azure.sh "$AZURE_RESOURCE_GROUP" "$AZURE_LOCATION" "$RUNNER_TEMP/config.json" "${parameters[@]}"
+
+      - name: Sign out
+        if: always()
+        run: az logout || true

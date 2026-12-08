@@ -8,20 +8,23 @@ public class SyncEngineTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
 
-    private static ProjectMapping Mapping(FeatureFlags? features = null) => new()
-    {
-        Id = "test",
-        JiraProject = "PROJ",
-        AdoProject = "Project",
-        AreaPath = "Project\\Team",
-        StatusMap = new Dictionary<string, string>
+    private static ProjectMapping Mapping(
+        FeatureFlags? features = null,
+        IReadOnlyCollection<string>? ignoreJiraStates = null) => new()
         {
-            ["To Do"] = "New",
-            ["In Progress"] = "Active",
-            ["Done"] = "Closed",
-        },
-        Features = features ?? new FeatureFlags(),
-    };
+            Id = "test",
+            JiraProject = "PROJ",
+            AdoProject = "Project",
+            AreaPath = "Project\\Team",
+            StatusMap = new Dictionary<string, string>
+            {
+                ["To Do"] = "New",
+                ["In Progress"] = "Active",
+                ["Done"] = "Closed",
+            },
+            IgnoreJiraStates = ignoreJiraStates ?? Array.Empty<string>(),
+            Features = features ?? new FeatureFlags(),
+        };
 
     private static SyncEvent JiraEvent(
         string title = "Hello",
@@ -177,5 +180,163 @@ public class SyncEngineTests
     public void ValidMappingHasNoErrors()
     {
         Assert.Empty(Mapping().Validate());
+    }
+
+    [Fact]
+    public void IgnoredJiraStatusLetsTitleFlowButDropsStatus()
+    {
+        // The Jira issue sits in an ignored state (On Hold). A title edit still reaches ADO, but the canonical item
+        // carries no status, so no state is written.
+        var decision = SyncEngine.Decide(
+            JiraEvent(title: "edited", status: "On Hold"),
+            state: null,
+            Mapping(ignoreJiraStates: ["On Hold"]));
+
+        var apply = Assert.IsType<SyncDecision.Apply>(decision);
+        Assert.Equal("edited", apply.Item.Title);
+        Assert.Null(apply.Item.JiraStatus);
+    }
+
+    [Fact]
+    public void IgnoredJiraStatusWithNoOtherChangeIsNoChange()
+    {
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var first = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "same", status: "On Hold"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            JiraEvent(title: "same", status: "On Hold", at: T0.AddMinutes(1)),
+            StateFrom(first, T0),
+            mapping);
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+    }
+
+    [Fact]
+    public void TransitionIntoIgnoredStateDoesNotBlockTitleChange()
+    {
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var mapped = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "before", status: "In Progress"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            JiraEvent(title: "after", status: "On Hold", at: T0.AddMinutes(1)),
+            StateFrom(mapped, T0),
+            mapping);
+
+        var apply = Assert.IsType<SyncDecision.Apply>(decision);
+        Assert.Equal("after", apply.Item.Title);
+        Assert.Null(apply.Item.JiraStatus);
+    }
+
+    [Fact]
+    public void LeavingAnIgnoredStateWritesTheStatusAgain()
+    {
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var ignored = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "same", status: "On Hold"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            JiraEvent(title: "same", status: "To Do", at: T0.AddMinutes(1)),
+            StateFrom(ignored, T0),
+            mapping);
+
+        var apply = Assert.IsType<SyncDecision.Apply>(decision);
+        Assert.Equal("To Do", apply.Item.JiraStatus);
+    }
+
+    [Fact]
+    public void JiraStatusThatIsNeitherMappedNorIgnoredIsStillSkipped()
+    {
+        var decision = SyncEngine.Decide(
+            JiraEvent(status: "Blocked"),
+            state: null,
+            Mapping(ignoreJiraStates: ["On Hold"]));
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.UnmappedStatus), decision);
+    }
+
+    [Fact]
+    public void EchoFromAnIgnoredStateIsStillSuppressed()
+    {
+        var decision = SyncEngine.Decide(
+            JiraEvent(status: "On Hold", echo: true),
+            state: null,
+            Mapping(ignoreJiraStates: ["On Hold"]));
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.EchoSuppressed), decision);
+    }
+
+    [Fact]
+    public void AdoEchoOfAWriteFromAnIgnoredStateIsStoppedByTheHashCheck()
+    {
+        // Loop prevention needs both guards (DESIGN.md, section 6). The title written to ADO comes back from ADO with
+        // the work item's unchanged state. Even when the echo is not recognised by the identity, the hash check must
+        // stop it, or the echo would move the Jira issue out of On Hold.
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var written = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "edited", status: "On Hold"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            AdoEvent(title: "edited", state: "Active", at: T0.AddMinutes(1)),
+            StateFrom(written, T0),
+            mapping);
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+    }
+
+    [Fact]
+    public void AdoStateChangeWhileJiraIsInAnIgnoredStateIsNotWritten()
+    {
+        // The engine cannot tell this apart from the echo above: an ADO event that differs from the last sync only by
+        // its state. While the Jira issue is parked, the state does not sync in either direction (ADR 0012).
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var written = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "edited", status: "On Hold"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            AdoEvent(title: "edited", state: "Closed", at: T0.AddMinutes(1)),
+            StateFrom(written, T0),
+            mapping);
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+    }
+
+    [Fact]
+    public void AdoTitleChangeAfterASyncFromAnIgnoredStateIsApplied()
+    {
+        var mapping = Mapping(ignoreJiraStates: ["On Hold"]);
+        var written = Assert.IsType<SyncDecision.Apply>(
+            SyncEngine.Decide(JiraEvent(title: "edited", status: "On Hold"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            AdoEvent(title: "changed in ADO", state: "Active", at: T0.AddMinutes(1)),
+            StateFrom(written, T0),
+            mapping);
+
+        var apply = Assert.IsType<SyncDecision.Apply>(decision);
+        Assert.Equal("changed in ADO", apply.Item.Title);
+    }
+
+    [Fact]
+    public void MappingWithJiraStatusInBothMapAndIgnoreListIsInvalid()
+    {
+        var mapping = new ProjectMapping
+        {
+            Id = "broken",
+            JiraProject = "PROJ",
+            AdoProject = "Project",
+            AreaPath = "Project",
+            StatusMap = new Dictionary<string, string>
+            {
+                ["To Do"] = "New",
+            },
+            IgnoreJiraStates = ["To Do"],
+        };
+
+        var errors = mapping.Validate();
+
+        Assert.Single(errors);
+        Assert.Contains("both mapped and ignored", errors[0], StringComparison.Ordinal);
     }
 }

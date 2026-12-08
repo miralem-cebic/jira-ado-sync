@@ -12,10 +12,14 @@ A configurable, bidirectional sync between **Jira Cloud** and **Azure DevOps** w
 Atlassian's built-in Azure DevOps connector only syncs in one direction. This project keeps both systems in step, so
 that teams working in either tool see the same state.
 
-> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. The Function runs locally against
-> Azurite. Nothing is deployed to Azure, and nothing has run against a real Jira site or Azure DevOps organization yet.
-> Phase 2 (real systems, sandbox, deployment) is next. The project is not production-ready. See the
-> [roadmap](docs/roadmap.md).
+It is built as a DevOps tool for developers: a team installs it in its own Azure subscription with one script or one
+workflow run, configures it in one file, and runs it with the runbooks in this repository. The sync, its Azure
+resources and its deployment are all code here.
+
+> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) has started: a
+> first installation runs on Azure (Flex Consumption) and accepts signed deliveries. The Jira webhook, the Azure DevOps
+> service hook and the first linked pair come next. Nothing has been synced between real systems yet, and the project is
+> not production-ready. See the [roadmap](docs/roadmap.md).
 
 ## Architecture
 
@@ -60,7 +64,8 @@ processing are described in [docs/DESIGN.md](docs/DESIGN.md), sections 5 to 7.
 - Everything environment-specific is configuration, not code: sites, organizations, project mappings, status mappings,
   field selection, conflict policy.
 - Safe to run against real data: loop prevention, idempotent processing, and a clear conflict policy.
-- Deployable as an Azure Function, with infrastructure documented as an example.
+- Deployable as an Azure Function by a developer: infrastructure as code, a deployment script and workflow, and a
+  manual path through the portal ([docs/deployment.md](docs/deployment.md)).
 
 ## Non-goals (for now)
 
@@ -132,6 +137,7 @@ at it). The loader rejects unknown properties and reports every error at once.
 | `conflictPolicy` | `lastWriteWins` |
 | `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true` |
 | `projectMappings[]` | `jiraProject`, `adoProject`, `areaPath` and a one-to-one `statusMap`. Unmapped statuses are not synced |
+| `projectMappings[].ignoreJiraStates` | Optional. Jira statuses without an ADO counterpart, such as `On Hold`: title, description and assignee still sync, the state does not, in either direction ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)) |
 
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
 or from Azure Key Vault.
@@ -143,22 +149,23 @@ above, and the PAT setting when `authMode` is `pat`.
 
 1. Create a dedicated Jira service account and an API token for it. Store the token in the setting named by
    `jira.apiTokenSetting`.
-2. Create a webhook in Jira Cloud (Settings, System, WebHooks, or the REST API) for the events *Issue created* and
-   *Issue updated*. The URL is `https://<function-app>.azurewebsites.net/api/webhooks/jira`.
+2. A Jira administrator creates the webhook under Settings, System, WebHooks, for the events *Issue created* and
+   *Issue updated*, with a JQL filter on the mapped projects. The URL is `https://<host>/api/webhooks/jira`, where
+   `<host>` is the default domain of the Function App.
 3. Give the webhook a secret and store the same value in the setting named by `jira.webhookSecretSetting`. Jira signs each
    delivery with an HMAC-SHA256 in the `X-Hub-Signature: sha256=<hex>` header. The host compares it in constant time
    ([ADR 0006](docs/adr/0006-webhook-authentication.md)).
 
-Webhooks registered through the REST API expire after 30 days, so they must be refreshed. The refresh and the question
-of registering per project or globally are open items in the roadmap. The signature format has not been checked against a
-real Jira site yet (Phase 2).
+The REST registration of webhooks is meant for OAuth 2.0 and Connect apps, and those webhooks expire after 30 days.
+Whether one admin webhook for the site is the final choice is an open item in the roadmap. The signature format has not
+been checked against a real Jira delivery yet (Phase 2).
 
 ### Azure DevOps service hook
 
 1. In each mapped Azure DevOps project, open *Project settings*, *Service hooks*, and create a subscription of type
    *Web Hooks*.
 2. Choose the triggers *Work item created* and *Work item updated*.
-3. Set the URL to `https://<function-app>.azurewebsites.net/api/webhooks/ado`, the authentication to *Basic*, and store
+3. Set the URL to `https://<host>/api/webhooks/ado`, the authentication to *Basic*, and store
    the user and password in the settings named by `azureDevOps.webhookUserSetting` and
    `azureDevOps.webhookPasswordSetting`. Basic authentication must use HTTPS.
 
@@ -175,43 +182,33 @@ A personal access token is supported only for local testing (`authMode: "pat"`).
 The sync only touches items that have a row in the `SyncItems` table. Changes to other items are skipped as `NotLinked`.
 Creating the item on the other side, and with it the row, is Phase 3. No tool writes these rows yet. A row needs the four
 columns `AdoWorkItemId`, `LastSyncedHash`, `LastChangedAt` and `LastWriter`, and `LastSyncedHash` must be the hash of the
-synced fields. That is not something to type in by hand. Decide how the first sandbox run creates its rows before Phase 2
-starts (see [DESIGN.md](docs/DESIGN.md), section 4).
+synced fields. That is not something to type in by hand. Decide how the first sandbox run creates its rows before the
+first end-to-end run (see [DESIGN.md](docs/DESIGN.md), section 4).
 
 ## Deployment
 
-**Deployment is not automated yet.** Infrastructure as code for the reference deployment is a Phase 2 item. Nothing in this
-repository has been deployed to Azure or checked there. The outline below states what the code expects.
+[docs/deployment.md](docs/deployment.md) describes three ways to deploy the same resources, decided in
+[ADR 0011](docs/adr/0011-flex-consumption-and-bicep.md):
+
+- **Script:** `scripts/deploy-azure.sh <resource-group> <region> <config.json>` deploys
+  [`infra/main.bicep`](infra/main.bicep), creates the missing Key Vault secrets, uploads the Function with your
+  configuration and checks it.
+- **GitHub Actions:** the workflow [Deploy](.github/workflows/deploy.yml) runs the same script, started by hand and
+  logged in with OpenID Connect. No Azure credential is stored in GitHub.
+- **Azure portal:** step by step, with Cloud Shell for the secrets and the upload.
 
 | Resource | Notes |
 |---|---|
-| Resource group | One per environment |
-| Storage account | Holds the blob container `raw-deliveries`, the queue `sync-deliveries` and the table `SyncItems`. The host creates these three at startup. The poison queue `sync-deliveries-poison` is created by the runtime when a message reaches it. The connection string goes into `AzureWebJobsStorage`. |
-| Function App | Linux, .NET 10 isolated worker, Functions v4 runtime, HTTPS only |
-| Managed identity | System-assigned on the Function App. Granted access to the Azure DevOps organization (see above) |
-| Key Vault | Planned for the secret values. App settings can reference Key Vault secrets. |
+| Function App | Flex Consumption plan, Linux, .NET 10 isolated worker, HTTPS only, system-assigned managed identity |
+| Storage account | `AzureWebJobsStorage` as a connection string: the blob container `raw-deliveries`, the queue `sync-deliveries` and the table `SyncItems`, which the host creates at startup. A lifecycle rule deletes raw deliveries after seven days. The poison queue `sync-deliveries-poison` appears when a message reaches it |
+| Key Vault | The Jira API token, the Jira webhook secret and the service hook credentials. The app settings reference them |
+| Application Insights | The host's log lines |
 
-Steps, as the code expects them:
+Every deployment ends with two requests: an unsigned delivery must get `401`, a signed one `202`. Only the second shows
+that the Function reads its secrets from Key Vault. Do not run the smoke script against a deployed host: it sends a
+signed delivery for `PROJ-1`.
 
-1. Create the resources above with the Azure CLI, the portal or your own infrastructure as code.
-2. Set the app settings: `AzureWebJobsStorage`, `FUNCTIONS_WORKER_RUNTIME` set to `dotnet-isolated`, and the setting names
-   from your configuration with their values (or Key Vault references). The values stay out of the configuration file.
-3. Publish the app and include `config.json` in the publish output. The file holds no secrets:
-
-   ```bash
-   dotnet publish src/JiraAdoSync.Functions -c Release -o ./publish
-   cp /path/to/your/config.json ./publish/
-   (cd ./publish && zip -r ../publish.zip .)
-   az functionapp deployment source config-zip --resource-group <rg> --name <app> --src publish.zip
-   ```
-
-4. Point the Jira webhook and the Azure DevOps service hook at the two endpoints (see Configuration).
-5. Check the deployment. Send an unsigned request to `https://<app>.azurewebsites.net/api/webhooks/jira`. It must be
-   answered `401`, with the security headers present. Do not run the smoke script against the deployed host: it sends a
-   signed delivery for `PROJ-1`.
-
-The storage connection is read from `AzureWebJobsStorage` as a connection string. Access with the managed identity to
-storage is not implemented yet.
+Access to storage with the managed identity is not implemented yet, so the storage account allows shared key access.
 
 ## Operations
 
@@ -243,8 +240,9 @@ storage is not implemented yet.
 | `src/JiraAdoSync.Functions/` | Azure Functions host: HTTP triggers, queue trigger, start-up configuration |
 | `tests/` | Unit and integration tests (xUnit v3), one project per layer |
 | `config/` | JSON Schema and example configuration |
-| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
-| `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
+| `infra/` | Bicep template of the Azure resources, with an example parameters file |
+| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
+| `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [deployment](docs/deployment.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
 
 The working agreement (test first, invariants, definition of done) is in [CLAUDE.md](CLAUDE.md).
 
