@@ -9,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Creating the ADO work item for labelled Jira issues
+  ([ADR 0013](docs/adr/0013-create-ado-work-items-for-labelled-jira-issues.md)): `createInAdo` on a project mapping,
+  with `jiraLabel` and `workItemTypes`. A Jira issue without a pair that carries the label gets a work item of the
+  mapped type in the mapping's area path, with the tag `jira:<key>` and a link to the issue, and the pair is stored. A
+  redelivery or a concurrent delivery creates one work item: a tagged work item from an earlier attempt is adopted, and
+  a processor that loses the save deletes its own duplicate. The work item's own events are stopped by the identity or
+  the hash check. The Jira parser reads labels and the issue type; a labelled issue of an unmapped type is skipped as
+  `UnmappedIssueType`.
 - `ignoreJiraStates` on each project mapping ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)): Jira
   statuses without an ADO counterpart, such as `On Hold`. While an issue sits in one of them, title, description and
   assignee sync, the state does not, in either direction. The loader rejects empty, duplicate and also-mapped entries.

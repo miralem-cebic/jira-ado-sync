@@ -28,6 +28,12 @@ public sealed class ProjectMapping
     /// </summary>
     public IReadOnlyCollection<string> IgnoreJiraStates { get; init; } = Array.Empty<string>();
 
+    /// <summary>
+    /// Creates the ADO work item for a labelled Jira issue without a pair (ADR 0013). Null: nothing is created, and an
+    /// issue without a pair is skipped as not linked.
+    /// </summary>
+    public AdoCreation? CreateInAdo { get; init; }
+
     /// <summary>Which fields take part in the sync for this mapping.</summary>
     public FeatureFlags Features { get; init; } = new();
 

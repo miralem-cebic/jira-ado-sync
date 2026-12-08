@@ -12,7 +12,7 @@ public class AdoClientTests
     {
         var stub = new StubHttpHandler();
         var http = new HttpClient(stub) { BaseAddress = new Uri("https://dev.example.test/") };
-        return (new AdoClient(http), stub);
+        return (new AdoClient(http, new AdoClientOptions(new Uri("https://jira.example.test"))), stub);
     }
 
     private static ProjectMapping Mapping(string adoProject = "Project") => new()
@@ -87,5 +87,77 @@ public class AdoClientTests
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             client.ApplyAsync("42", new CanonicalItem("Title", null, null, null), Mapping(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task CreatePostsTheWorkItemTypeAndReturnsTheNewId()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"id\":101,\"rev\":1}"));
+
+        var id = await client.CreateAsync(
+            "PROJ-7",
+            "User Story",
+            new CanonicalItem("Login bug", null, "In Progress", null),
+            Mapping(),
+            CancellationToken.None);
+
+        Assert.Equal("101", id);
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/Project/_apis/wit/workitems/$User%20Story?api-version=7.1", request.PathAndQuery);
+        Assert.Equal("application/json-patch+json", request.ContentType);
+
+        var link = JsonNode.Parse(request.Body!)!.AsArray()
+            .Single(operation => operation!["path"]!.GetValue<string>() == "/relations/-")!["value"]!;
+        Assert.Equal("https://jira.example.test/browse/PROJ-7", link["url"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task RejectedCreateThrowsSoTheQueueRetries()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.BadRequest));
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.CreateAsync(
+            "PROJ-7", "User Story", new CanonicalItem("Title", null, null, null), Mapping(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FindCreatedReturnsTheLowestTaggedWorkItem()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"workItems\":[{\"id\":205,\"url\":\"u\"},{\"id\":101,\"url\":\"u\"}]}"));
+
+        var id = await client.FindCreatedAsync("PROJ-7", Mapping(), CancellationToken.None);
+
+        Assert.Equal("101", id);
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/Project/_apis/wit/wiql?api-version=7.1", request.PathAndQuery);
+        Assert.Equal("application/json", request.ContentType);
+        Assert.Contains("jira:PROJ-7", JsonNode.Parse(request.Body!)!["query"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindCreatedReturnsNullWhenNoWorkItemCarriesTheTag()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"workItems\":[]}"));
+
+        Assert.Null(await client.FindCreatedAsync("PROJ-7", Mapping(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeleteMovesTheWorkItemToTheRecycleBin()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{}"));
+
+        await client.DeleteAsync("102", Mapping(), CancellationToken.None);
+
+        var request = Assert.Single(stub.Requests);
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.Equal("/Project/_apis/wit/workitems/102?api-version=7.1", request.PathAndQuery);
     }
 }

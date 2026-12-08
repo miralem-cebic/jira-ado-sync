@@ -45,6 +45,11 @@ public class ConfigSchemaTests
         yield return Case("ignoreJiraStates with valid entries", Variant(n => Mapping(n)["ignoreJiraStates"] = new JsonArray("Backlog", "On Hold")), valid: true);
         yield return Case("ignoreJiraStates with an empty entry", Variant(n => Mapping(n)["ignoreJiraStates"] = new JsonArray("Backlog", "")), valid: false);
         yield return Case("ignoreJiraStates with duplicates", Variant(n => Mapping(n)["ignoreJiraStates"] = new JsonArray("On Hold", "On Hold")), valid: false);
+        yield return Case("createInAdo with a label and work item types", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject { ["Story"] = "User Story" })), valid: true);
+        yield return Case("createInAdo label with a space", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync ado", new JsonObject { ["Story"] = "User Story" })), valid: false);
+        yield return Case("createInAdo without work item types", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject())), valid: false);
+        yield return Case("createInAdo with an empty work item type", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject { ["Story"] = "" })), valid: false);
+        yield return Case("createInAdo with an unknown property", Variant(n => Mapping(n)["createInAdo"] = new JsonObject { ["jiraLabel"] = "sync-ado", ["workItemTypes"] = new JsonObject { ["Story"] = "User Story" }, ["tag"] = "x" }), valid: false);
     }
 
     [Theory]
@@ -77,4 +82,10 @@ public class ConfigSchemaTests
     private static JsonObject Obj(JsonObject parent, string name) => parent[name]!.AsObject();
 
     private static JsonObject Mapping(JsonObject root) => root["projectMappings"]!.AsArray()[0]!.AsObject();
+
+    private static JsonObject CreateInAdo(string label, JsonObject workItemTypes) => new()
+    {
+        ["jiraLabel"] = label,
+        ["workItemTypes"] = workItemTypes,
+    };
 }

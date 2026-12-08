@@ -15,6 +15,10 @@ public abstract record SyncOutcome
     /// <summary>The target was written and the new state was saved.</summary>
     public sealed record Written : SyncOutcome;
 
+    /// <summary>The ADO work item was created (or adopted from an earlier attempt) and the new pair was saved.</summary>
+    /// <param name="AdoWorkItemId">The id of the work item. It is not personal data.</param>
+    public sealed record Created(string AdoWorkItemId) : SyncOutcome;
+
     /// <summary>Nothing was written. <paramref name="Reason"/> says why.</summary>
     /// <param name="Reason">Why the change is not synced.</param>
     public sealed record Skipped(SkipReason Reason) : SyncOutcome;

@@ -21,3 +21,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0010](0010-delivery-queue-retry-and-poison.md) | Retry window and poison queue of the delivery queue | Accepted |
 | [0011](0011-flex-consumption-and-bicep.md) | Flex Consumption, provisioned with Bicep | Accepted |
 | [0012](0012-tolerate-unmapped-jira-states.md) | Tolerate Jira states without an ADO counterpart | Accepted |
+| [0013](0013-create-ado-work-items-for-labelled-jira-issues.md) | Create the ADO work item for labelled Jira issues | Accepted |

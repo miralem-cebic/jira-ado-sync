@@ -2,7 +2,8 @@
 
 The Function runs on the Azure Functions Core Tools, with Azurite as the storage. The webhook endpoints and the processor
 run end to end: a signed delivery is authenticated, stored, queued and processed. Jira and Azure DevOps are only contacted
-for items that are linked in the `SyncItems` table. Without a link, the change is skipped as `NotLinked`.
+for items that are linked in the `SyncItems` table, or for a labelled Jira issue when the mapping has `createInAdo`.
+Without either, the change is skipped as `NotLinked`.
 
 ## Prerequisites
 

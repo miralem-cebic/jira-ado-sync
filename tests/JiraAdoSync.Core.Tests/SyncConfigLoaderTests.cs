@@ -215,6 +215,47 @@ public class SyncConfigLoaderTests
         Assert.Contains("non-empty", string.Join(" ", result.Errors), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MappingWithoutCreateInAdoCreatesNothing()
+    {
+        var result = SyncConfigLoader.Parse(ValidJson);
+
+        Assert.Null(result.Config!.ProjectMappings[0].CreateInAdo);
+    }
+
+    [Fact]
+    public void CreateInAdoIsLoaded()
+    {
+        var result = SyncConfigLoader.Parse(WithCreateInAdo(
+            "{ \"jiraLabel\": \"sync-ado\", \"workItemTypes\": { \"Story\": \"User Story\", \"Bug\": \"Bug\" } }"));
+
+        Assert.True(result.IsValid, string.Join("; ", result.Errors));
+        var creation = result.Config!.ProjectMappings[0].CreateInAdo!;
+        Assert.Equal("sync-ado", creation.JiraLabel);
+        Assert.Equal("User Story", creation.WorkItemTypeFor("Story"));
+        Assert.Null(creation.WorkItemTypeFor("Epic"));
+    }
+
+    [Theory]
+    [InlineData("{ \"workItemTypes\": { \"Story\": \"User Story\" } }", "createInAdo.jiraLabel")]
+    [InlineData("{ \"jiraLabel\": \"sync ado\", \"workItemTypes\": { \"Story\": \"User Story\" } }", "createInAdo.jiraLabel")]
+    [InlineData("{ \"jiraLabel\": \"sync-ado\" }", "createInAdo.workItemTypes")]
+    [InlineData("{ \"jiraLabel\": \"sync-ado\", \"workItemTypes\": { } }", "createInAdo.workItemTypes")]
+    [InlineData("{ \"jiraLabel\": \"sync-ado\", \"workItemTypes\": { \"Story\": \" \" } }", "createInAdo.workItemTypes.Story")]
+    public void InvalidCreateInAdoIsRejected(string createInAdo, string expectedPath)
+    {
+        var result = SyncConfigLoader.Parse(WithCreateInAdo(createInAdo));
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains(expectedPath, StringComparison.Ordinal));
+    }
+
+    private static string WithCreateInAdo(string createInAdo) =>
+        ValidJson.Replace(
+            "\"statusMap\": { \"To Do\": \"New\", \"In Progress\": \"Active\", \"Done\": \"Closed\" }",
+            "\"statusMap\": { \"To Do\": \"New\", \"In Progress\": \"Active\", \"Done\": \"Closed\" }, \"createInAdo\": " + createInAdo,
+            StringComparison.Ordinal);
+
     private static string WithIgnoreJiraStates(string list) =>
         ValidJson.Replace(
             "\"statusMap\": { \"To Do\": \"New\", \"In Progress\": \"Active\", \"Done\": \"Closed\" }",

@@ -40,7 +40,15 @@
       "ignoreJiraStates": [
         "Backlog",
         "On Hold"
-      ]
+      ],
+      "createInAdo": {
+        "jiraLabel": "sync-ado",
+        "workItemTypes": {
+          "Story": "User Story",
+          "Bug": "Bug",
+          "Task": "Task"
+        }
+      }
     }
   ]
 }

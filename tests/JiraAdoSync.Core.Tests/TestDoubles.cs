@@ -26,7 +26,46 @@ internal sealed class FakeAdoClient : IAdoClient
 {
     public List<(string WorkItemId, CanonicalItem Item)> Applied { get; } = [];
 
+    public List<(string JiraKey, string WorkItemType, CanonicalItem Item)> Created { get; } = [];
+
+    public List<string> Deleted { get; } = [];
+
     public Exception? FailWith { get; init; }
+
+    /// <summary>The id <see cref="CreateAsync"/> returns.</summary>
+    public string NextId { get; init; } = "101";
+
+    /// <summary>The id <see cref="FindCreatedAsync"/> returns: a work item that already carries the Jira key's tag.</summary>
+    public string? AlreadyCreated { get; set; }
+
+    /// <summary>Runs after a create, e.g. to let another processor save the pair first.</summary>
+    public Action? AfterCreate { get; init; }
+
+    public Task<string?> FindCreatedAsync(string jiraKey, ProjectMapping mapping, CancellationToken cancellationToken) =>
+        Task.FromResult(AlreadyCreated);
+
+    public Task<string> CreateAsync(
+        string jiraKey,
+        string workItemType,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        CancellationToken cancellationToken)
+    {
+        if (FailWith is not null)
+        {
+            throw FailWith;
+        }
+
+        Created.Add((jiraKey, workItemType, item));
+        AfterCreate?.Invoke();
+        return Task.FromResult(NextId);
+    }
+
+    public Task DeleteAsync(string workItemId, ProjectMapping mapping, CancellationToken cancellationToken)
+    {
+        Deleted.Add(workItemId);
+        return Task.CompletedTask;
+    }
 
     public Task ApplyAsync(string workItemId, CanonicalItem item, ProjectMapping mapping, CancellationToken cancellationToken)
     {

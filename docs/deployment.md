@@ -38,7 +38,8 @@ The template parameter `appSettingNames` changes them.
 - **Region.** It must offer the Flex Consumption plan: `az functionapp list-flexconsumption-locations -o table`.
 - **Configuration.** A file made from [config.example.json](../config/config.example.json) with real values, kept out
   of the repository (`config/config.json` is git-ignored). Until the Jira service account exists,
-  `jira.serviceAccountId` may hold a placeholder: nothing is written while no pair is linked (README, "Linking items").
+  `jira.serviceAccountId` may hold a placeholder: nothing is written while no pair is linked and no mapping has
+  `createInAdo` (README, "Linking items").
   Do not use your personal Jira account here: the sync drops every change of that account as its own echo.
 
 ## Option A: script from your machine
@@ -176,7 +177,8 @@ and `dropped: UnsupportedEvent` for the signed request.
    `jira-webhook-secret`, the events *Issue created* and *Issue updated*, and a JQL filter on the mapped projects
    (README, "Jira webhook").
 3. **Azure DevOps identity.** Add the managed identity (the object ID is the script's output `Managed identity`) to the
-   organization and give it work item rights in each mapped project. Set `azureDevOps.serviceIdentity` to the unique
+   organization and let it create, edit and delete work items in each mapped area path, for example as a member of the
+   project's Contributors. It deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to the unique
    name Azure DevOps shows for it; a recorded delivery confirms the value (roadmap, Phase 2).
 4. **Azure DevOps service hook.** In each mapped project, a Web Hooks subscription for *Work item created* and *Work
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password

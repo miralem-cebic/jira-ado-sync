@@ -11,4 +11,11 @@ public sealed record SyncEvent(
     string Title,
     string? Description,
     string? Status,
-    string? Assignee);
+    string? Assignee)
+{
+    /// <summary>The Jira labels of the issue. Empty for ADO events. They decide whether a work item is created (ADR 0013).</summary>
+    public IReadOnlyList<string> Labels { get; init; } = [];
+
+    /// <summary>The Jira issue type name, e.g. <c>Story</c>. Null for ADO events and when the payload has none.</summary>
+    public string? IssueType { get; init; }
+}

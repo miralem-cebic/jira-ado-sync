@@ -69,6 +69,7 @@ public static class SyncHostRegistration
             .AddHttpMessageHandler(() => new RetryingHandler(new RetryOptions(), TimeProvider.System, Random.Shared))
             .AddHttpMessageHandler(() => new BasicAuthorizationHandler(settings.Config.Jira.AccountEmail, settings.JiraApiToken));
 
+        services.AddSingleton(new AdoClientOptions(settings.Config.Jira.SiteUrl));
         var adoBase = new Uri("https://dev.azure.com/" + Uri.EscapeDataString(settings.Config.AzureDevOps.Organization) + "/");
         var credential = new DefaultAzureCredential();
         services.AddHttpClient<IAdoClient, AdoClient>(client => client.BaseAddress = adoBase)

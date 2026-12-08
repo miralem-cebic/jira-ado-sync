@@ -72,6 +72,10 @@ public static class JiraWebhookParser
             ? JsonHelpers.GetString(statusNode, "name")
             : null;
 
+        var issueType = JsonHelpers.TryGetObject(fields, "issuetype", out var issueTypeNode)
+            ? JsonHelpers.GetString(issueTypeNode, "name")
+            : null;
+
         // Assignee is not synced yet. It needs a user mapping between Jira accountIds and ADO identities.
         var evt = new SyncEvent(
             Source: Side.Jira,
@@ -80,8 +84,26 @@ public static class JiraWebhookParser
             Title: JsonHelpers.GetString(fields, "summary") ?? string.Empty,
             Description: description,
             Status: status,
-            Assignee: null);
+            Assignee: null)
+        {
+            Labels = Labels(fields),
+            IssueType = issueType,
+        };
 
         return new JiraIssueChange(projectKey, issueKey, evt);
+    }
+
+    /// <summary>The string entries of <c>fields.labels</c>. Anything else in the array, or no array, is ignored.</summary>
+    private static string[] Labels(JsonElement fields)
+    {
+        if (!fields.TryGetProperty("labels", out var labels) || labels.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return labels.EnumerateArray()
+            .Where(label => label.ValueKind == JsonValueKind.String)
+            .Select(label => label.GetString()!)
+            .ToArray();
     }
 }
