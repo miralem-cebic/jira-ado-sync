@@ -117,7 +117,7 @@ Secrets never live in the config file.
 
 - **Jira:** API token of a dedicated service account. Stored in Key Vault; the app setting references it.
 - **ADO:** Managed Identity of the Function, granted access to the ADO organization. A PAT is supported for local testing only.
-- **Settings:** the configuration names the settings for the Jira API token and webhook secret, and for the ADO service hook credentials (`jira.apiTokenSetting`, `jira.webhookSecretSetting`, `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting`). The host reads them at startup. In Azure they are Key Vault references (`@Microsoft.KeyVault(...)`); the deployment script generates the webhook secret and the service hook password (ADR 0011).
+- **Settings:** the configuration names the settings for the Jira API token and webhook secret, and for the ADO service hook credentials (`jira.apiTokenSetting`, `jira.webhookSecretSetting`, `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting`). The host reads them at startup. In Azure they are Key Vault references (`@Microsoft.KeyVault(...)`); the deployment script generates the webhook secret and the service hook password (ADR 0011). The configuration itself comes from the app setting `SYNC_CONFIG_JSON`, or from a file (ADR 0014).
 - **Webhook authentication:** per source. Jira signs deliveries of admin webhooks that have a secret with an HMAC in the
   `X-Hub-Signature` header. ADO sends basic authentication, which must use HTTPS. Requests without a valid credential are
   rejected. The exact checks are in ADR 0006.

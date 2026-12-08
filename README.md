@@ -117,9 +117,11 @@ names the setting, never its value.
 
 ## Configuration
 
-Non-secret settings live in a JSON file. Start from [config/config.example.json](config/config.example.json), validate it
-against [config/config.schema.json](config/config.schema.json), and place it next to the app (or point `SYNC_CONFIG_PATH`
-at it). The loader rejects unknown properties and reports every error at once.
+Non-secret settings are one JSON document. Start from [config/config.example.json](config/config.example.json) and
+validate it against [config/config.schema.json](config/config.schema.json). The host reads it from the app setting
+`SYNC_CONFIG_JSON` when that is set, otherwise from the file that `SYNC_CONFIG_PATH` names, otherwise from `config.json`
+next to the app ([ADR 0014](docs/adr/0014-configuration-from-an-app-setting.md)). In Azure the app setting is the way:
+a change in the portal needs no new package. The loader rejects unknown properties and reports every error at once.
 
 | Key | Meaning |
 |---|---|
@@ -143,8 +145,8 @@ at it). The loader rejects unknown properties and reports every error at once.
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
 or from Azure Key Vault.
 
-The host reads these settings at startup: `AzureWebJobsStorage` (the storage connection string), the setting names
-above, and the PAT setting when `authMode` is `pat`.
+The host reads these settings at startup: `AzureWebJobsStorage` (the storage connection string), `SYNC_CONFIG_JSON` or
+`SYNC_CONFIG_PATH` when set, the setting names above, and the PAT setting when `authMode` is `pat`.
 
 ### Jira webhook
 
