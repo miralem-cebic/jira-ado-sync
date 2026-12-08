@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `Azure.Storage.Blobs` 12.30.2, `Azure.Storage.Queues` 12.28.2 and
+  `Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues` 5.5.6 (bug fixes; replaces Dependabot #18, which left the
+  lock files of the two test projects behind, so the locked restore failed with NU1004).
 - README and roadmap describe the first installation on Azure and the project as a DevOps tool for developers. The
   roadmap has a section "Developer experience", and the Jira webhook is proposed as one admin webhook with a JQL
   filter, because REST-registered webhooks are meant for OAuth 2.0 and Connect apps and expire after 30 days.

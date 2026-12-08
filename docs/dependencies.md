@@ -18,7 +18,7 @@ uses these packages. The core and the Jira and ADO adapters use none of them. Th
 | `Azure.Core` (transitive) | Token and client infrastructure of the Azure SDK | — | MIT |
 | `Microsoft.Azure.Functions.Worker` 2.52.0, with `Worker.Core` and `Worker.Grpc` (transitive) | The isolated worker host of the Functions runtime | The in-process model: not available for .NET 10 isolated | MIT |
 | `Microsoft.Azure.Functions.Worker.Extensions.Http` 3.3.0 | HTTP triggers of the two webhook endpoints | None | MIT |
-| `Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues` 5.5.5 | The queue trigger of the processor | None | MIT |
+| `Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues` 5.5.6 | The queue trigger of the processor | None | MIT |
 | `Microsoft.Azure.Functions.Worker.Sdk` 2.1.0 | Build-time generation of the function metadata. Not shipped at run time | None | MIT |
 | `Microsoft.Extensions.Hosting` 11.0.0 | The generic host that the worker runs in, with dependency injection and hosted services | None | MIT |
 | `Microsoft.Extensions.Http` 11.0.0 | Typed `HttpClient`s with the handler chain of the retry policy and the authorization | Creating `HttpClient` by hand: rejected, because it leaks sockets and does not compose handlers | MIT |
