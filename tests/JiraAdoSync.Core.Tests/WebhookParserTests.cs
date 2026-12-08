@@ -144,6 +144,70 @@ public class WebhookParserTests
         Assert.False(change.Event.ChangedByServiceIdentity);
     }
 
+    private const string ServiceGuid = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+    private const string RevisedByUniqueName = "\"revisedBy\": { \"uniqueName\": \"someone@example.com\" }";
+
+    private static string WithRevisedBy(string revisedBy) =>
+        AdoUpdated.Replace(RevisedByUniqueName, revisedBy, StringComparison.Ordinal);
+
+    [Fact]
+    public void AdoEchoIsRecognisedFromTheNameWhenRevisedByHasNoUniqueName()
+    {
+        // Real service hook deliveries carry revisedBy with id, name and url only. The name is "Display name <unique name>".
+        var json = WithRevisedBy(
+            "\"revisedBy\": { \"id\": \"11111111-2222-3333-4444-555555555555\", \"name\": \"sync-function <" + ServiceGuid + ">\", " +
+            "\"url\": \"https://ado.example.test/_apis/Identities/11111111-2222-3333-4444-555555555555\" }");
+
+        var change = AdoWebhookParser.Parse(json, serviceIdentityUniqueName: ServiceGuid);
+
+        Assert.True(change!.Event.ChangedByServiceIdentity);
+    }
+
+    [Fact]
+    public void UniqueNameInTheNameIsComparedIgnoringCase()
+    {
+        var json = WithRevisedBy("\"revisedBy\": { \"name\": \"sync-function <" + ServiceGuid + ">\" }");
+
+        var change = AdoWebhookParser.Parse(json, serviceIdentityUniqueName: ServiceGuid.ToUpperInvariant());
+
+        Assert.True(change!.Event.ChangedByServiceIdentity);
+    }
+
+    [Fact]
+    public void AdoChangeByAPersonIsNotAnEcho()
+    {
+        var json = WithRevisedBy("\"revisedBy\": { \"name\": \"Some Person <someone@example.test>\" }");
+
+        var change = AdoWebhookParser.Parse(json, serviceIdentityUniqueName: ServiceGuid);
+
+        Assert.False(change!.Event.ChangedByServiceIdentity);
+    }
+
+    [Fact]
+    public void DisplayNameAloneIsNotAnIdentity()
+    {
+        // Display names are not unique: only the part in angle brackets identifies the sync.
+        var json = WithRevisedBy("\"revisedBy\": { \"name\": \"sync-function\" }");
+
+        var change = AdoWebhookParser.Parse(json, serviceIdentityUniqueName: "sync-function");
+
+        Assert.False(change!.Event.ChangedByServiceIdentity);
+    }
+
+    [Theory]
+    [InlineData("\"System.ChangedBy\": \"sync-function <" + ServiceGuid + ">\",")]
+    [InlineData("\"System.ChangedBy\": { \"displayName\": \"sync-function\", \"uniqueName\": \"" + ServiceGuid + "\" },")]
+    public void AdoEchoFallsBackToChangedByWithoutRevisedBy(string changedBy)
+    {
+        var json = WithRevisedBy("\"revisedBy\": null")
+            .Replace("\"System.TeamProject\": \"Project\",", changedBy + " \"System.TeamProject\": \"Project\",", StringComparison.Ordinal);
+
+        var change = AdoWebhookParser.Parse(json, serviceIdentityUniqueName: ServiceGuid);
+
+        Assert.True(change!.Event.ChangedByServiceIdentity);
+    }
+
     [Fact]
     public void AdoChangeByServiceIdentityIsFlaggedAsEcho()
     {

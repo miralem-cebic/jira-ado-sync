@@ -134,7 +134,7 @@ a change in the portal needs no new package. The loader rejects unknown properti
 | `azureDevOps.organization` | Organization name, not the URL |
 | `azureDevOps.authMode` | `managedIdentity` (recommended) or `pat` (local testing only) |
 | `azureDevOps.patSetting` | Required with `pat`: name of the app setting that holds the PAT |
-| `azureDevOps.serviceIdentity` | Identity the sync writes to Azure DevOps as. Its own changes are not echoed back |
+| `azureDevOps.serviceIdentity` | Unique name of the identity the sync writes to Azure DevOps as: the part in angle brackets of `revisedBy.name` in a delivery (for a managed identity a GUID). Its own changes are not echoed back |
 | `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting` | Names of the app settings with the basic-auth credentials of the service hook |
 | `conflictPolicy` | `lastWriteWins` |
 | `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true` |
@@ -176,8 +176,10 @@ been checked against a real Jira delivery yet (Phase 2).
 
 With `managedIdentity`, the Function writes to Azure DevOps with its managed identity, through a bearer token for the
 Azure DevOps resource. Add that identity to the organization and let it create, edit and delete work items in each
-mapped area path; it deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to the
-same identity, so its own changes are not echoed back.
+mapped area path; it deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to its
+unique name, so its own changes are not echoed back. A service hook delivery names the identity in `revisedBy.name` as
+`Display name <unique name>`; for a managed identity the unique name is a GUID. Read it from a stored delivery of a
+change the sync made (container `raw-deliveries`, folder `ado/`).
 
 A personal access token is supported only for local testing (`authMode: "pat"`).
 

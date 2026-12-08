@@ -75,7 +75,7 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S",
-          "description": "Unique name of the identity the sync writes as. Its own changes are not echoed back."
+          "description": "Unique name of the identity the sync writes as: the part in angle brackets of revisedBy.name in a service hook delivery, for a managed identity a GUID. Its own changes are not echoed back."
         },
         "webhookUserSetting": {
           "type": "string",
