@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Configuration from the app setting `SYNC_CONFIG_JSON`
+  ([ADR 0014](docs/adr/0014-configuration-from-an-app-setting.md)): it wins over `SYNC_CONFIG_PATH` and `config.json`,
+  so a mapping can be changed in the portal without a new package. The template sets it from its parameter
+  `syncConfig`; `scripts/deploy-azure.sh` passes the configuration file there and no longer copies it into the package.
 - Creating the ADO work item for labelled Jira issues
   ([ADR 0013](docs/adr/0013-create-ado-work-items-for-labelled-jira-issues.md)): `createInAdo` on a project mapping,
   with `jiraLabel` and `workItemTypes`. A Jira issue without a pair that carries the label gets a work item of the

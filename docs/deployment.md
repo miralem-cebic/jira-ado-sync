@@ -52,8 +52,8 @@ scripts/deploy-azure.sh <resource-group> <region> /path/to/config.json [infra/ma
 
 [`scripts/deploy-azure.sh`](../scripts/deploy-azure.sh) needs the Azure CLI, the .NET SDK from `global.json`, Python 3,
 `zip`, `openssl` and `curl`. It creates the resource group if it is missing and deploys `infra/main.bicep`. It gives you
-the role Key Vault Secrets Officer and creates the secrets that are missing, without printing them. Then it builds the
-Function, adds your configuration and uploads the package. At the end it sends an unsigned and a signed test delivery.
+the role Key Vault Secrets Officer and creates the secrets that are missing, without printing them. Your configuration
+file becomes the app setting `SYNC_CONFIG_JSON` (ADR 0014). Then it builds the Function and uploads the package. At the end it sends an unsigned and a signed test delivery.
 The signed one is stored and dropped as an unsupported event; neither Jira nor Azure DevOps is called.
 
 Running it again is safe. Existing secrets are kept, and code and configuration are replaced. For your own names, copy
@@ -133,21 +133,21 @@ The portal path needs no tools on your machine. Use the names from the table abo
    Reference" with a green check. Do not set `FUNCTIONS_WORKER_RUNTIME`: Flex Consumption sets the runtime itself.
 8. Add a lifecycle rule to the storage account: delete block blobs with the prefix `raw-deliveries/` seven days after
    their last change.
-9. Deploy the code from Cloud Shell. Write the configuration with an editor (`code publish/config.json`) or as one
-   line, and check it before the upload. A long paste into the terminal can be cut off:
+9. Add the configuration as the app setting `SYNC_CONFIG_JSON`: Environment variables, Add, the whole JSON document as
+   the value (ADR 0014). Check it first, for example with `python3 -m json.tool` in Cloud Shell: a value that is not
+   valid JSON stops the host.
+10. Deploy the code from Cloud Shell. The package needs no configuration file:
 
    ```bash
    git clone https://github.com/miralem-cebic/jira-ado-sync.git && cd jira-ado-sync
    curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --jsonfile global.json --install-dir ~/.dotnet
    export PATH="$HOME/.dotnet:$PATH"
    dotnet publish src/JiraAdoSync.Functions -c Release -o publish
-   code publish/config.json                      # paste your configuration, save
-   python3 -m json.tool publish/config.json      # must print the file, not an error
    (cd publish && zip -qr ../publish.zip .)
    az functionapp deployment source config-zip -g <resource-group> -n <function-app> --src publish.zip
    ```
 
-10. Check it as in [Checks](#checks).
+11. Check it as in [Checks](#checks).
 
 ## Checks
 
@@ -183,8 +183,9 @@ and `dropped: UnsupportedEvent` for the signed request.
 4. **Azure DevOps service hook.** In each mapped project, a Web Hooks subscription for *Work item created* and *Work
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password
    `ado-webhook-password` (README, "Azure DevOps service hook").
-5. **Configuration changes.** The configuration file is part of the package. Deploy again after every change: the
-   script, the workflow, or step 9 above.
+5. **Configuration changes.** Edit the app setting `SYNC_CONFIG_JSON` in the portal; the app restarts with it. Then run
+   the [Checks](#checks). With the script or the workflow, change the file or the variable `SYNC_CONFIG_JSON` and
+   deploy again: the template sets the app setting from it and replaces a value changed in the portal.
 
 ## Rollback
 
@@ -196,6 +197,7 @@ workflow from" set to that tag. Secrets are not touched.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| Every request fails after a configuration change, the log stream names configuration errors | `SYNC_CONFIG_JSON` is not valid | Fix the value; the loader lists every error at once |
 | `ForbiddenByConnection` when a secret is written | Public network access of the Key Vault is off | Key Vault, Networking: allow public access from all networks. A private endpoint with virtual network integration is not covered here |
 | `Forbidden` without `ByConnection` | The role Key Vault Secrets Officer is missing or not effective yet | Assign it; wait a few minutes |
 | "Failed to fetch host key" after the upload | The host did not start, often because of an invalid configuration (a placeholder, a cut-off paste) | Log stream of the Function App; fix the file; deploy again |

@@ -24,12 +24,34 @@ public static class SyncHostRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        var configPath = Environment.GetEnvironmentVariable(SyncNames.ConfigPathSetting)
-            ?? Path.Combine(AppContext.BaseDirectory, "config.json");
+        var configJson = ReadConfiguration(Environment.GetEnvironmentVariable, File.ReadAllText, AppContext.BaseDirectory);
         var storage = Environment.GetEnvironmentVariable(SyncNames.StorageConnectionSetting)
             ?? throw new InvalidOperationException($"The app setting {SyncNames.StorageConnectionSetting} is not set.");
 
-        Register(services, File.ReadAllText(configPath), Environment.GetEnvironmentVariable, storage);
+        Register(services, configJson, Environment.GetEnvironmentVariable, storage);
+    }
+
+    /// <summary>
+    /// Returns the configuration JSON (ADR 0014): the app setting <see cref="SyncNames.ConfigJsonSetting"/> when it is
+    /// set, otherwise the file that <see cref="SyncNames.ConfigPathSetting"/> names, otherwise config.json next to the app.
+    /// </summary>
+    /// <param name="readSetting">Reads an app setting or environment variable by name.</param>
+    /// <param name="readFile">Reads a file's text by path.</param>
+    /// <param name="baseDirectory">The directory of the app, where config.json is looked for by default.</param>
+    public static string ReadConfiguration(Func<string, string?> readSetting, Func<string, string> readFile, string baseDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(readSetting);
+        ArgumentNullException.ThrowIfNull(readFile);
+        ArgumentException.ThrowIfNullOrEmpty(baseDirectory);
+
+        var json = readSetting(SyncNames.ConfigJsonSetting);
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            return json;
+        }
+
+        var path = readSetting(SyncNames.ConfigPathSetting) ?? Path.Combine(baseDirectory, "config.json");
+        return readFile(path);
     }
 
     /// <summary>

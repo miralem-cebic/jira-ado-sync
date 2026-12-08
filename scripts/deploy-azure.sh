@@ -2,7 +2,7 @@
 # Deploys jira-ado-sync to Azure (docs/deployment.md, ADR 0011):
 #   1. the resources of infra/main.bicep into the resource group (created if missing),
 #   2. the Key Vault secrets the app settings reference, where they are missing,
-#   3. the Function code with your configuration file,
+#   3. the Function code; your configuration file becomes the app setting SYNC_CONFIG_JSON (ADR 0014),
 #   4. a check: an unsigned delivery gets 401, a signed one 202.
 #
 #   scripts/deploy-azure.sh <resource-group> <location> <config.json> [parameters.json]
@@ -11,7 +11,8 @@
 # curl. The signed-in account needs Contributor and Role Based Access Control Administrator (or Owner) on the
 # resource group. A service principal sets DEPLOYER_OBJECT_ID to its object ID; a person needs nothing extra.
 #
-# Running it again is safe: existing secrets are kept, and the code and configuration are replaced.
+# Running it again is safe: existing secrets are kept, and the code and configuration are replaced. A value of
+# SYNC_CONFIG_JSON changed in the portal is replaced by the file too.
 set -euo pipefail
 
 usage="usage: deploy-azure.sh <resource-group> <location> <config.json> [parameters.json]"
@@ -60,6 +61,7 @@ if [[ -n "$parameters" ]]; then
   args+=(--parameters "@$parameters")
 fi
 args+=(--parameters "location=$location" "deployerPrincipalId=$deployer_id" "deployerPrincipalType=$deployer_type")
+args+=(--parameters "syncConfig=@$config")
 az deployment group create "${args[@]}" --output none
 
 output() {
@@ -110,7 +112,6 @@ echo "Build and deploy the Function $app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 dotnet publish src/JiraAdoSync.Functions -c Release -o "$work/app" --nologo -v quiet
-cp "$config" "$work/app/config.json"
 (cd "$work/app" && zip -qr "$work/app.zip" .)
 az functionapp deployment source config-zip --resource-group "$resource_group" --name "$app" \
   --src "$work/app.zip" --output none

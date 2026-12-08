@@ -22,3 +22,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0011](0011-flex-consumption-and-bicep.md) | Flex Consumption, provisioned with Bicep | Accepted |
 | [0012](0012-tolerate-unmapped-jira-states.md) | Tolerate Jira states without an ADO counterpart | Accepted |
 | [0013](0013-create-ado-work-items-for-labelled-jira-issues.md) | Create the ADO work item for labelled Jira issues | Accepted |
+| [0014](0014-configuration-from-an-app-setting.md) | Configuration from an app setting | Accepted |

@@ -58,6 +58,9 @@ param appSettingNames object = {
   adoWebhookPassword: 'ADO_WEBHOOK_PASSWORD'
 }
 
+@description('The configuration (config/config.schema.json) as an object. It becomes the app setting SYNC_CONFIG_JSON (ADR 0014). Empty: the app reads config.json from its package.')
+param syncConfig object = {}
+
 @description('Object ID of the person or service principal that writes the secrets. Gets Key Vault Secrets Officer. Empty: no assignment.')
 param deployerPrincipalId string = ''
 
@@ -206,6 +209,16 @@ resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
 
 var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};AccountKey=${storage.listKeys().keys[0].value};EndpointSuffix=${environment().suffixes.storage}'
 
+// The configuration is not secret: it names the settings that hold the secrets (DESIGN.md, section 9).
+var configSettings = empty(syncConfig)
+  ? []
+  : [
+      {
+        name: 'SYNC_CONFIG_JSON'
+        value: string(syncConfig)
+      }
+    ]
+
 func keyVaultReference(vaultName string, secretName string) string =>
   '@Microsoft.KeyVault(VaultName=${vaultName};SecretName=${secretName})'
 
@@ -223,7 +236,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
     siteConfig: {
       minTlsVersion: '1.2'
       // Flex Consumption sets the runtime in functionAppConfig, not with FUNCTIONS_WORKER_RUNTIME.
-      appSettings: [
+      appSettings: concat(configSettings, [
         {
           name: 'AzureWebJobsStorage'
           value: storageConnectionString
@@ -252,7 +265,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           name: appSettingNames.adoWebhookPassword
           value: keyVaultReference(keyVault.name, secretNames.adoWebhookPassword)
         }
-      ]
+      ])
     }
     functionAppConfig: {
       deployment: {

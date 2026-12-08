@@ -72,4 +72,47 @@ public class SyncHostRegistrationTests
         Assert.NotNull(provider.GetRequiredService<IJiraClient>());
         Assert.NotNull(provider.GetRequiredService<IAdoClient>());
     }
+
+    private static Func<string, string> Files(params (string Path, string Content)[] files) =>
+        path => files.Single(file => file.Path == path).Content;
+
+    [Fact]
+    public void ConfigurationFromTheAppSettingWinsOverEveryFile()
+    {
+        var json = SyncHostRegistration.ReadConfiguration(
+            name => name switch
+            {
+                "SYNC_CONFIG_JSON" => "{ \"from\": \"setting\" }",
+                "SYNC_CONFIG_PATH" => "/mnt/config.json",
+                _ => null,
+            },
+            Files(("/mnt/config.json", "{ \"from\": \"path\" }"), (Path.Combine("/app", "config.json"), "{ \"from\": \"app\" }")),
+            "/app");
+
+        Assert.Equal("{ \"from\": \"setting\" }", json);
+    }
+
+    [Fact]
+    public void ConfigurationFileFromThePathSettingIsUsedWithoutTheAppSetting()
+    {
+        var json = SyncHostRegistration.ReadConfiguration(
+            name => name == "SYNC_CONFIG_PATH" ? "/mnt/config.json" : null,
+            Files(("/mnt/config.json", "{ \"from\": \"path\" }")),
+            "/app");
+
+        Assert.Equal("{ \"from\": \"path\" }", json);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void ConfigurationFileNextToTheAppIsTheDefault(string? appSetting)
+    {
+        var json = SyncHostRegistration.ReadConfiguration(
+            name => name == "SYNC_CONFIG_JSON" ? appSetting : null,
+            Files((Path.Combine("/app", "config.json"), "{ \"from\": \"app\" }")),
+            "/app");
+
+        Assert.Equal("{ \"from\": \"app\" }", json);
+    }
 }
