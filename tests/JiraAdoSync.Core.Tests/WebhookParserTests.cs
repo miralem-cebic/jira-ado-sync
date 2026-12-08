@@ -24,7 +24,9 @@ public class WebhookParserTests
             ]
           },
           "status": { "name": "In Progress" },
-          "project": { "key": "PROJ" }
+          "project": { "key": "PROJ" },
+          "issuetype": { "name": "Story" },
+          "labels": [ "sync-ado", "backend" ]
         }
       }
     }
@@ -78,6 +80,45 @@ public class WebhookParserTests
         var change = JiraWebhookParser.Parse(JiraUpdated, serviceAccountId: "acc-123");
 
         Assert.True(change!.Event.ChangedByServiceIdentity);
+    }
+
+    [Fact]
+    public void JiraLabelsAndIssueTypeAreParsed()
+    {
+        var change = JiraWebhookParser.Parse(JiraUpdated, serviceAccountId: "svc-account");
+
+        Assert.Equal(["sync-ado", "backend"], change!.Event.Labels);
+        Assert.Equal("Story", change.Event.IssueType);
+    }
+
+    [Fact]
+    public void JiraIssueWithoutLabelsAndIssueTypeHasNone()
+    {
+        var json = JiraUpdated
+            .Replace("\"issuetype\": { \"name\": \"Story\" }", "\"priority\": { \"name\": \"High\" }", StringComparison.Ordinal)
+            .Replace("\"labels\": [ \"sync-ado\", \"backend\" ]", "\"customfield_1\": null", StringComparison.Ordinal);
+
+        var change = JiraWebhookParser.Parse(json, "svc-account");
+
+        Assert.NotNull(change);
+        Assert.Empty(change!.Event.Labels);
+        Assert.Null(change.Event.IssueType);
+    }
+
+    [Theory]
+    [InlineData("\"labels\": \"sync-ado\"", "\"issuetype\": \"Story\"")]
+    [InlineData("\"labels\": [ \"sync-ado\", 3, null, { } ]", "\"issuetype\": { \"name\": 7 }")]
+    public void MalformedLabelsAndIssueTypeAreIgnored(string labels, string issueType)
+    {
+        var json = JiraUpdated
+            .Replace("\"labels\": [ \"sync-ado\", \"backend\" ]", labels, StringComparison.Ordinal)
+            .Replace("\"issuetype\": { \"name\": \"Story\" }", issueType, StringComparison.Ordinal);
+
+        var change = JiraWebhookParser.Parse(json, "svc-account");
+
+        Assert.NotNull(change);
+        Assert.All(change!.Event.Labels, label => Assert.Equal("sync-ado", label));
+        Assert.Null(change.Event.IssueType);
     }
 
     [Fact]

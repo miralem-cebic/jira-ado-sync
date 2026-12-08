@@ -137,12 +137,13 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 
 Each item brings its configuration, schema and loader validation along; nothing is configured before it works.
 
-- [ ] Opt-in by label: the item is created only for Jira issues with the label `sync-ado`, set by the Automation button
-  ([docs/jira-sync-button.md](jira-sync-button.md)). The label gates creation only; removing it does not unlink. The
-  label name is configuration per mapping. Needs an ADR (and an ADO counterpart, for example a tag) and an echo test:
-  the label change made by Automation is not the sync's own identity and must pass
-- [ ] Create the item on the other side when no pair exists: issue type and work item type per mapping, area path from
-  the mapping, the new pair stored
+- [x] Opt-in by label and creating the work item ([ADR 0013](adr/0013-create-ado-work-items-for-labelled-jira-issues.md)):
+  `createInAdo` on a mapping with `jiraLabel` and `workItemTypes`. A labelled Jira issue without a pair gets its ADO
+  work item in the mapping's area path, with the tag `jira:<key>` and a link to the issue, and the pair is stored. The
+  label gates creation only. A redelivery or a concurrent delivery creates one work item: a tagged work item is
+  adopted, and a processor that loses the save deletes its own duplicate. Echo tests cover the work item's own events
+- [ ] Create the Jira issue for an ADO work item without a pair. Needs an ADO counterpart of the label, for example a tag
+- [ ] Link back into Jira: a remote link from the Jira issue to the work item the sync created
 - [ ] Assignee: a user mapping from Jira `accountId` to ADO identity in the configuration. Until then the parsers
   deliver no assignee
 - [ ] Comments in both directions (DESIGN.md lists `comment_created`), echo-safe like the fields

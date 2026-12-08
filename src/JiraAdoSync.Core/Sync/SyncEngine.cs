@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using JiraAdoSync.Core.Config;
 using JiraAdoSync.Core.Model;
 
@@ -51,6 +52,15 @@ public static class SyncEngine
 
         var hash = item.Hash();
 
+        // 3a. A Jira issue without a pair that carries the label of the mapping gets its work item (ADR 0013).
+        if (state is null && AsksForAWorkItem(evt, mapping, out var creation))
+        {
+            var workItemType = creation.WorkItemTypeFor(evt.IssueType);
+            return workItemType is null
+                ? new SyncDecision.Skip(SkipReason.UnmappedIssueType)
+                : new SyncDecision.Create(item, hash, workItemType);
+        }
+
         if (state is not null)
         {
             // 4. Hash check: the synced field set has not changed since the last sync.
@@ -77,6 +87,14 @@ public static class SyncEngine
         }
 
         return new SyncDecision.Apply(item, hash);
+    }
+
+    private static bool AsksForAWorkItem(SyncEvent evt, ProjectMapping mapping, [NotNullWhen(true)] out AdoCreation? creation)
+    {
+        creation = mapping.CreateInAdo;
+        return creation is not null
+            && evt.Source == Side.Jira
+            && evt.Labels.Contains(creation.JiraLabel, StringComparer.Ordinal);
     }
 
     private static bool IsInIgnoredJiraState(SyncEvent evt, ProjectMapping mapping) =>

@@ -137,6 +137,7 @@ at it). The loader rejects unknown properties and reports every error at once.
 | `conflictPolicy` | `lastWriteWins` |
 | `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true` |
 | `projectMappings[]` | `jiraProject`, `adoProject`, `areaPath` and a one-to-one `statusMap`. Unmapped statuses are not synced |
+| `projectMappings[].createInAdo` | Optional. `jiraLabel` and `workItemTypes` (Jira issue type to ADO work item type): a Jira issue without a pair that carries the label gets its ADO work item ([ADR 0013](docs/adr/0013-create-ado-work-items-for-labelled-jira-issues.md)) |
 | `projectMappings[].ignoreJiraStates` | Optional. Jira statuses without an ADO counterpart, such as `On Hold`: title, description and assignee still sync, the state does not, in either direction ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)) |
 
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
@@ -172,18 +173,20 @@ been checked against a real Jira delivery yet (Phase 2).
 ### Azure DevOps identity
 
 With `managedIdentity`, the Function writes to Azure DevOps with its managed identity, through a bearer token for the
-Azure DevOps resource. Add that identity to the organization and grant it work item permissions in each mapped project.
-Set `azureDevOps.serviceIdentity` to the same identity, so its own changes are not echoed back.
+Azure DevOps resource. Add that identity to the organization and let it create, edit and delete work items in each
+mapped area path; it deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to the
+same identity, so its own changes are not echoed back.
 
 A personal access token is supported only for local testing (`authMode: "pat"`).
 
 ### Linking items
 
-The sync only touches items that have a row in the `SyncItems` table. Changes to other items are skipped as `NotLinked`.
-Creating the item on the other side, and with it the row, is Phase 3. No tool writes these rows yet. A row needs the four
-columns `AdoWorkItemId`, `LastSyncedHash`, `LastChangedAt` and `LastWriter`, and `LastSyncedHash` must be the hash of the
-synced fields. That is not something to type in by hand. Decide how the first sandbox run creates its rows before the
-first end-to-end run (see [DESIGN.md](docs/DESIGN.md), section 4).
+The sync only touches items that have a row in the `SyncItems` table. A mapping with `createInAdo` creates the row: a
+Jira issue without a pair that carries the label, for example set by the button in
+[docs/jira-sync-button.md](docs/jira-sync-button.md), gets an ADO work item of the mapped type, with the tag
+`jira:<key>` and a link to the issue ([ADR 0013](docs/adr/0013-create-ado-work-items-for-labelled-jira-issues.md)).
+From then on the pair syncs in both directions, with or without the label. Changes to other items are skipped as
+`NotLinked`, and a labelled issue of an unmapped type as `UnmappedIssueType`. Work items are not created in Jira.
 
 ## Deployment
 

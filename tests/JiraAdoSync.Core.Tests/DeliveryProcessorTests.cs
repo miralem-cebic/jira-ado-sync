@@ -176,4 +176,33 @@ public class DeliveryProcessorTests
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             processor.ProcessAsync(Stored(store, Side.Jira, JiraUpdate), CancellationToken.None));
     }
+
+    [Fact]
+    public async Task LabelledJiraIssueWithoutPairGetsItsWorkItem()
+    {
+        const string labelled =
+            "{\"webhookEvent\":\"jira:issue_updated\",\"timestamp\":1767261600000,\"user\":{\"accountId\":\"someone-else\"}," +
+            "\"issue\":{\"key\":\"PROJ-2\",\"fields\":{\"summary\":\"Needs ADO\",\"status\":{\"name\":\"In Progress\"}," +
+            "\"project\":{\"key\":\"PROJ\"},\"issuetype\":{\"name\":\"Story\"},\"labels\":[\"sync-ado\"]}}}";
+        var store = new InMemoryRawDeliveryStore();
+        var state = new InMemorySyncStateStore();
+        var ado = new FakeAdoClient { NextId = "205" };
+        var mapping = new ProjectMapping
+        {
+            Id = "proj",
+            JiraProject = "PROJ",
+            AdoProject = "Project",
+            AreaPath = "Project\\Team",
+            StatusMap = new Dictionary<string, string> { ["In Progress"] = "Active" },
+            CreateInAdo = new AdoCreation("sync-ado", new Dictionary<string, string> { ["Story"] = "User Story" }),
+        };
+        var processor = new DeliveryProcessor(store, new SyncProcessor(new FakeJiraClient(), ado, state), Identities, [mapping]);
+
+        var outcome = await processor.ProcessAsync(Stored(store, Side.Jira, labelled), CancellationToken.None);
+
+        var processed = Assert.IsType<DeliveryOutcome.Processed>(outcome);
+        Assert.Equal(new SyncOutcome.Created("205"), processed.Outcome);
+        Assert.Equal("User Story", Assert.Single(ado.Created).WorkItemType);
+        Assert.Equal("205", state.Get("proj", "PROJ-2")!.AdoWorkItemId);
+    }
 }

@@ -18,8 +18,11 @@ public enum SkipReason
     /// <summary>The event is older than the last applied change (last write wins).</summary>
     StaleEvent,
 
-    /// <summary>The item has no stored pair. Creating it on the other side is Phase 3.</summary>
+    /// <summary>The item has no stored pair, and the mapping does not create one for it (ADR 0013).</summary>
     NotLinked,
+
+    /// <summary>The Jira issue asks for a work item, but its issue type has no ADO work item type (ADR 0013).</summary>
+    UnmappedIssueType,
 }
 
 /// <summary>Result of <see cref="SyncEngine.Decide"/>: either <see cref="Skip"/> or <see cref="Apply"/>, nothing else.</summary>
@@ -39,4 +42,13 @@ public abstract record SyncDecision
     /// <param name="Item">The field values to write to the target.</param>
     /// <param name="Hash">Hash of <paramref name="Item"/>, to store as the last synced hash once the write succeeded.</param>
     public sealed record Apply(CanonicalItem Item, string Hash) : SyncDecision;
+
+    /// <summary>
+    /// The Jira issue has no pair and asks for one: the ADO work item must be created with <see cref="Item"/>
+    /// (ADR 0013). <see cref="Hash"/> becomes the last synced hash of the new pair.
+    /// </summary>
+    /// <param name="Item">The field values of the new work item.</param>
+    /// <param name="Hash">Hash of <paramref name="Item"/>.</param>
+    /// <param name="WorkItemType">The ADO work item type, from the issue type of the Jira issue.</param>
+    public sealed record Create(CanonicalItem Item, string Hash, string WorkItemType) : SyncDecision;
 }

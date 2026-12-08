@@ -185,6 +185,45 @@ public static partial class SyncConfigLoader
         return policy;
     }
 
+    /// <summary>Validates <c>createInAdo</c>. Returns null when it is absent or invalid; errors are added for the latter.</summary>
+    private static AdoCreation? ToAdoCreation(AdoCreationFile? file, string path, List<string> errors)
+    {
+        if (file is null)
+        {
+            return null;
+        }
+
+        var valid = true;
+
+        // A Jira label is one word: Jira does not allow spaces in labels.
+        if (string.IsNullOrEmpty(file.JiraLabel) || file.JiraLabel.Any(char.IsWhiteSpace))
+        {
+            errors.Add($"{path}.jiraLabel: is required and must be one Jira label without spaces.");
+            valid = false;
+        }
+
+        if (file.WorkItemTypes is null || file.WorkItemTypes.Count == 0)
+        {
+            errors.Add($"{path}.workItemTypes: at least one Jira issue type must be mapped to an ADO work item type.");
+            valid = false;
+        }
+        else
+        {
+            foreach (var (issueType, workItemType) in file.WorkItemTypes)
+            {
+                if (string.IsNullOrWhiteSpace(issueType) || string.IsNullOrWhiteSpace(workItemType))
+                {
+                    errors.Add($"{path}.workItemTypes.{issueType}: the issue type and the work item type must not be empty.");
+                    valid = false;
+                }
+            }
+        }
+
+        return valid
+            ? new AdoCreation(file.JiraLabel!, new Dictionary<string, string>(file.WorkItemTypes!, StringComparer.Ordinal))
+            : null;
+    }
+
     private static FeatureFlags ToFeatureFlags(FeaturesFile? features)
     {
         // Missing fields default to true, matching the JSON schema.
@@ -268,6 +307,12 @@ public static partial class SyncConfigLoader
                 ignoreJiraStates = collected.ToArray();
             }
 
+            var createInAdo = ToAdoCreation(file.CreateInAdo, $"{path}.createInAdo", errors);
+            if (file.CreateInAdo is not null && createInAdo is null)
+            {
+                valid = false;
+            }
+
             if (!seenJiraProjects.Add(file.JiraProject))
             {
                 errors.Add($"{path}.jiraProject: '{file.JiraProject}' is mapped more than once.");
@@ -283,6 +328,7 @@ public static partial class SyncConfigLoader
                 AreaPath = file.AreaPath,
                 StatusMap = new Dictionary<string, string>(file.StatusMap, StringComparer.Ordinal),
                 IgnoreJiraStates = ignoreJiraStates,
+                CreateInAdo = createInAdo,
                 Features = features,
             };
 
@@ -386,5 +432,14 @@ public static partial class SyncConfigLoader
         public Dictionary<string, string>? StatusMap { get; set; }
 
         public List<string>? IgnoreJiraStates { get; set; }
+
+        public AdoCreationFile? CreateInAdo { get; set; }
+    }
+
+    private sealed class AdoCreationFile
+    {
+        public string? JiraLabel { get; set; }
+
+        public Dictionary<string, string>? WorkItemTypes { get; set; }
     }
 }

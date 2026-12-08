@@ -8,9 +8,14 @@ public class SyncEngineTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
 
+    private static readonly AdoCreation Creation = new(
+        "sync-ado",
+        new Dictionary<string, string> { ["Story"] = "User Story", ["Bug"] = "Bug" });
+
     private static ProjectMapping Mapping(
         FeatureFlags? features = null,
-        IReadOnlyCollection<string>? ignoreJiraStates = null) => new()
+        IReadOnlyCollection<string>? ignoreJiraStates = null,
+        AdoCreation? createInAdo = null) => new()
         {
             Id = "test",
             JiraProject = "PROJ",
@@ -23,8 +28,12 @@ public class SyncEngineTests
                 ["Done"] = "Closed",
             },
             IgnoreJiraStates = ignoreJiraStates ?? Array.Empty<string>(),
+            CreateInAdo = createInAdo,
             Features = features ?? new FeatureFlags(),
         };
+
+    private static SyncEvent Labelled(SyncEvent evt, string issueType = "Story", params string[] labels) =>
+        evt with { Labels = labels.Length == 0 ? ["sync-ado"] : labels, IssueType = issueType };
 
     private static SyncEvent JiraEvent(
         string title = "Hello",
@@ -338,5 +347,109 @@ public class SyncEngineTests
 
         Assert.Single(errors);
         Assert.Contains("both mapped and ignored", errors[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LabelledJiraIssueWithoutPairIsCreated()
+    {
+        var decision = SyncEngine.Decide(Labelled(JiraEvent(title: "New story")), state: null, Mapping(createInAdo: Creation));
+
+        var create = Assert.IsType<SyncDecision.Create>(decision);
+        Assert.Equal("User Story", create.WorkItemType);
+        Assert.Equal("New story", create.Item.Title);
+        Assert.Equal("In Progress", create.Item.JiraStatus);
+        Assert.Equal(create.Item.Hash(), create.Hash);
+    }
+
+    [Fact]
+    public void JiraIssueWithoutTheLabelIsNotCreated()
+    {
+        var decision = SyncEngine.Decide(
+            Labelled(JiraEvent(), labels: "backend"),
+            state: null,
+            Mapping(createInAdo: Creation));
+
+        Assert.IsNotType<SyncDecision.Create>(decision);
+    }
+
+    [Fact]
+    public void LabelIsMatchedExactly()
+    {
+        var decision = SyncEngine.Decide(
+            Labelled(JiraEvent(), labels: "Sync-ADO"),
+            state: null,
+            Mapping(createInAdo: Creation));
+
+        Assert.IsNotType<SyncDecision.Create>(decision);
+    }
+
+    [Fact]
+    public void LabelledIssueOfAnUnmappedTypeIsSkipped()
+    {
+        var decision = SyncEngine.Decide(Labelled(JiraEvent(), issueType: "Epic"), state: null, Mapping(createInAdo: Creation));
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.UnmappedIssueType), decision);
+    }
+
+    [Fact]
+    public void MappingWithoutCreateInAdoNeverCreates()
+    {
+        var decision = SyncEngine.Decide(Labelled(JiraEvent()), state: null, Mapping());
+
+        Assert.IsNotType<SyncDecision.Create>(decision);
+    }
+
+    [Fact]
+    public void LabelledIssueThatIsAlreadyLinkedIsUpdatedNotCreated()
+    {
+        var mapping = Mapping(createInAdo: Creation);
+        var linked = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(title: "before"), state: null, mapping));
+
+        var decision = SyncEngine.Decide(
+            Labelled(JiraEvent(title: "after", at: T0.AddMinutes(1))),
+            StateFrom(linked, T0),
+            mapping);
+
+        var apply = Assert.IsType<SyncDecision.Apply>(decision);
+        Assert.Equal("after", apply.Item.Title);
+    }
+
+    [Fact]
+    public void EchoOfALabelledIssueIsSuppressed()
+    {
+        var decision = SyncEngine.Decide(Labelled(JiraEvent(echo: true)), state: null, Mapping(createInAdo: Creation));
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.EchoSuppressed), decision);
+    }
+
+    [Fact]
+    public void LabelledIssueInAnUnmappedStatusIsNotCreated()
+    {
+        var decision = SyncEngine.Decide(Labelled(JiraEvent(status: "Blocked")), state: null, Mapping(createInAdo: Creation));
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.UnmappedStatus), decision);
+    }
+
+    [Fact]
+    public void LabelledIssueInAnIgnoredStatusIsCreatedWithoutAState()
+    {
+        var decision = SyncEngine.Decide(
+            Labelled(JiraEvent(status: "On Hold")),
+            state: null,
+            Mapping(ignoreJiraStates: ["On Hold"], createInAdo: Creation));
+
+        var create = Assert.IsType<SyncDecision.Create>(decision);
+        Assert.Null(create.Item.JiraStatus);
+    }
+
+    [Fact]
+    public void AdoEventIsNeverCreatedInJira()
+    {
+        var decision = SyncEngine.Decide(
+            AdoEvent() with { Labels = ["sync-ado"], IssueType = "Story" },
+            state: null,
+            Mapping(createInAdo: Creation));
+
+        Assert.IsNotType<SyncDecision.Create>(decision);
     }
 }

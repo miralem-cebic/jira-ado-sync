@@ -6,9 +6,9 @@ creates the ADO work item only for issues that carry the label `sync-ado`.
 People do not type the label. They click a button in the issue, and a Jira Automation rule adds the label. The label is
 visible on the issue, so everyone can see that a sync was requested, by whom and when.
 
-> **Status.** The button is configuration in Jira and works today. The sync itself does not yet check the label
-> (roadmap, Phase 3: "Opt-in by label"). Until then every issue of a mapped project is a candidate. Set the button up
-> now, so that the label is already on the issues when the check ships.
+> **Status.** The sync creates the work item when the mapping has `createInAdo` with this label and the issue type is
+> mapped (`workItemTypes`, [ADR 0013](adr/0013-create-ado-work-items-for-labelled-jira-issues.md)). Without
+> `createInAdo` the label has no effect.
 
 ## Create the rule
 
@@ -32,7 +32,7 @@ Users find the button in the issue under **Automation** (the lightning bolt).
   echo and the sync would never see the request. Keep the default actor, *Automation for Jira*, or use a different
   account.
 - **Do not let the sync add or remove the label.** The label is a request from a person.
-- **Removing the label does not unlink an issue** (planned behaviour). It only controls whether a work item is created.
+- **Removing the label does not unlink an issue.** It only controls whether a work item is created.
   An issue that already has a pair keeps syncing.
 
 ## Epics without labels

@@ -80,7 +80,7 @@ All four columns are required when a row is read. Saves check the ETag, so a con
 ## 5. Sync flow
 
 1. Event arrives from one side (source).
-2. Look up the pair in `SyncItems`. If none exists and the mapping allows creation, create the item on the other side and store the pair.
+2. Look up the pair in `SyncItems`. If none exists and a Jira issue carries the label of a mapping with `createInAdo`, create the ADO work item and store the pair (ADR 0013): adopt a work item with the tag `jira:<key>` from an earlier attempt, or create one; then save the pair as a new row, which one writer wins. A loser deletes the work item it created and retries against the stored pair. Without a pair and without the label, stop (`NotLinked`).
 3. Compare the event's changed fields with `LastSyncedHash`. If nothing in the synced field set changed, stop.
 4. Apply the status and field mapping from the config to the target.
 5. Write to the target and record the new `LastSyncedHash`, `LastWriterSystem`, and version.
@@ -89,7 +89,7 @@ All four columns are required when a row is read. Saves check the ETag, so a con
 
 Two safeguards, both required:
 
-1. **Echo suppression via the sync identity.** Writes made by this function use a dedicated service account (Jira) and a dedicated identity (ADO). Events whose actor is that identity are dropped.
+1. **Echo suppression via the sync identity.** Writes made by this function use a dedicated service account (Jira) and a dedicated identity (ADO). Events whose actor is that identity are dropped. This includes the events of a work item the sync created; if the identity does not match, the hash of the stored pair stops them, or they find no pair yet (ADR 0013).
 2. **Hash check.** If the resulting synced field set equals `LastSyncedHash`, no write is issued. This catches races and duplicate deliveries.
 
 Webhooks can be delivered more than once, so processing is idempotent by design.
@@ -106,6 +106,7 @@ See `config/config.example.json`. Key points:
 
 - `projectMappings` defines which Jira project maps to which ADO project and area path.
 - `statusMap` maps Jira status names to ADO states. Workflows differ between teams, so this is always explicit. Unmapped statuses are logged and not synced.
+- `createInAdo` creates the ADO work item for a Jira issue without a pair that carries `jiraLabel`, with the work item type that `workItemTypes` maps the issue type to (ADR 0013). The label gates creation only.
 - `ignoreJiraStates` lists Jira statuses that have no ADO counterpart. While an issue sits in one of them, title, description and assignee sync, the state does not, in either direction (ADR 0012). A status is in `statusMap` or on this list, never both.
 - `linkTypeMap` maps Jira link types to ADO link types. Unmapped links are skipped.
 - `features` toggles each synced field.

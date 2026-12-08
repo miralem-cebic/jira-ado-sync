@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using JiraAdoSync.Core.Ado;
@@ -17,11 +18,14 @@ public sealed class AdoClient : IAdoClient
     private const string ApiVersion = "7.1";
 
     private readonly HttpClient _http;
+    private readonly AdoClientOptions _options;
 
     /// <param name="http">The configured client for the Azure DevOps organization.</param>
-    public AdoClient(HttpClient http)
+    /// <param name="options">The Jira site, for the link from a new work item to its issue.</param>
+    public AdoClient(HttpClient http, AdoClientOptions options)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
     }
 
     /// <inheritdoc />
@@ -47,6 +51,72 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> FindCreatedAsync(string jiraKey, ProjectMapping mapping, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(jiraKey);
+        ArgumentNullException.ThrowIfNull(mapping);
+
+        var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/wiql?api-version={ApiVersion}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(AdoWiql.FindCreated(jiraKey), Encoding.UTF8, "application/json"),
+        };
+        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var ids = JsonNode.Parse(json)?["workItems"]?.AsArray()
+            .Select(workItem => workItem?["id"]?.GetValue<int>())
+            .OfType<int>()
+            .ToList() ?? [];
+
+        return ids.Count == 0 ? null : ids.Min().ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
+    public async Task<string> CreateAsync(
+        string jiraKey,
+        string workItemType,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(jiraKey);
+        ArgumentException.ThrowIfNullOrEmpty(workItemType);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(mapping);
+
+        var issueUrl = new Uri(_options.JiraSiteUrl, "browse/" + Uri.EscapeDataString(jiraKey));
+        var patch = AdoPatchBuilder.BuildCreate(item, mapping, jiraKey, issueUrl);
+        var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workitems/${Uri.EscapeDataString(workItemType)}"
+            + $"?api-version={ApiVersion}";
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
+        };
+        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var id = JsonNode.Parse(json)?["id"]?.GetValue<int>()
+            ?? throw new InvalidOperationException("The created work item response contains no id.");
+        return id.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(string workItemId, ProjectMapping mapping, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workItemId);
+        ArgumentNullException.ThrowIfNull(mapping);
+
+        var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workitems/{Uri.EscapeDataString(workItemId)}"
+            + $"?api-version={ApiVersion}";
+        using var response = await _http.DeleteAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }
 
