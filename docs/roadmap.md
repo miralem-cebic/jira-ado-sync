@@ -104,9 +104,11 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 - [x] Tolerate Jira states without an ADO counterpart: `ignoreJiraStates` on each mapping
   ([ADR 0012](adr/0012-tolerate-unmapped-jira-states.md)). Title, description and assignee sync while an issue sits in
   an ignored state; the state syncs in neither direction, and the echo is stopped by the hash check as well
-- [ ] Record one real delivery per event type (Jira webhook, ADO service hook) and keep it as a fixture without personal
+- [~] Record one real delivery per event type (Jira webhook, ADO service hook) and keep it as a fixture without personal
   data. Confirm the `X-Hub-Signature` format of Jira (ADR 0006), and whether `resource.revision.fields` carries the full
-  state. The ADO parser is defensive until then
+  state. First ADO deliveries recorded: `workitem.updated` carries the full state, and `revisedBy` has only `id`, `name`
+  and `url`, so the parser now reads the unique name from `name`. Open: the `workitem.created` shape (the parser drops
+  it today) and a real Jira delivery
 - - [ ] Confirm the size of real deliveries against the 2 MiB limit of ADR 0009. Raise the limit with a new ADR if Jira
   needs more
 - - [ ] Record real Jira and ADO REST responses (issue read, transition, work item read, PATCH) and replace the

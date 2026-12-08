@@ -205,4 +205,23 @@ public class DeliveryProcessorTests
         Assert.Equal("User Story", Assert.Single(ado.Created).WorkItemType);
         Assert.Equal("205", state.Get("proj", "PROJ-2")!.AdoWorkItemId);
     }
+
+    [Fact]
+    public async Task AdoEchoInTheShapeOfARealDeliveryIsSuppressed()
+    {
+        // A real service hook delivery names the identity only as "Display name <unique name>" (no uniqueName field).
+        const string echo =
+            "{\"eventType\":\"workitem.updated\",\"resource\":{\"workItemId\":42,\"rev\":9," +
+            "\"revisedBy\":{\"id\":\"11111111-2222-3333-4444-555555555555\",\"name\":\"sync function <sync@example.test>\"," +
+            "\"url\":\"https://ado.example.test/_apis/Identities/11111111-2222-3333-4444-555555555555\"}," +
+            "\"revision\":{\"fields\":{\"System.TeamProject\":\"Project\",\"System.ChangedDate\":\"2026-01-01T10:06:00Z\"," +
+            "\"System.Title\":\"Written by the sync\",\"System.State\":\"Closed\"}}}}";
+        var (processor, store, jira, _, _) = Create();
+
+        var outcome = await processor.ProcessAsync(Stored(store, Side.Ado, echo), CancellationToken.None);
+
+        var processed = Assert.IsType<DeliveryOutcome.Processed>(outcome);
+        Assert.Equal(new SyncOutcome.Skipped(SkipReason.EchoSuppressed), processed.Outcome);
+        Assert.Empty(jira.Applied);
+    }
 }

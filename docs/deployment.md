@@ -178,8 +178,9 @@ and `dropped: UnsupportedEvent` for the signed request.
    (README, "Jira webhook").
 3. **Azure DevOps identity.** Add the managed identity (the object ID is the script's output `Managed identity`) to the
    organization and let it create, edit and delete work items in each mapped area path, for example as a member of the
-   project's Contributors. It deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to the unique
-   name Azure DevOps shows for it; a recorded delivery confirms the value (roadmap, Phase 2).
+   project's Contributors. It deletes only a duplicate it created itself (ADR 0013). Set `azureDevOps.serviceIdentity` to its unique
+   name: after the first change the sync makes in ADO, open that delivery in `raw-deliveries/ado/` and take the part in
+   angle brackets of `revisedBy.name` (`func-… <unique name>`, a GUID for a managed identity).
 4. **Azure DevOps service hook.** In each mapped project, a Web Hooks subscription for *Work item created* and *Work
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password
    `ado-webhook-password` (README, "Azure DevOps service hook").
@@ -197,6 +198,7 @@ workflow from" set to that tag. Secrets are not touched.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| `502` from the web server after a change to the environment variables | The change was not applied, or `SYNC_CONFIG_JSON` is missing, so the host does not start | Environment variables: Apply, then confirm. Check the value with `az functionapp config appsettings list` |
 | Every request fails after a configuration change, the log stream names configuration errors | `SYNC_CONFIG_JSON` is not valid | Fix the value; the loader lists every error at once |
 | `ForbiddenByConnection` when a secret is written | Public network access of the Key Vault is off | Key Vault, Networking: allow public access from all networks. A private endpoint with virtual network integration is not covered here |
 | `Forbidden` without `ByConnection` | The role Key Vault Secrets Officer is missing or not effective yet | Assign it; wait a few minutes |

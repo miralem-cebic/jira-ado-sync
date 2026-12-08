@@ -134,6 +134,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Echo suppression on the ADO side never matched a real delivery: the parser read `revisedBy.uniqueName`, but service
+  hook deliveries carry only `id`, `name` and `url`. It now takes the unique name from `name`
+  (`Display name <unique name>`), and from `System.ChangedBy` in the same forms; a display name alone never counts.
+  Until now only the hash check stopped ADO echoes.
 - A failure while the webhook body is read is answered with 503 instead of an unhandled 500 (ADR 0007).
 - The Jira and ADO clients are transient, so the handler lifetime of `IHttpClientFactory` applies. The processors are
   transient for the same reason.
