@@ -159,6 +159,90 @@ public class AzuriteStorageTests : IAsyncLifetime
         Assert.Null(missing);
     }
 
+    [Fact]
+    public async Task SavingAPairWritesAnIndexRowForItsWorkItem()
+    {
+        // The lookup by work item id reads one row instead of scanning the partition (#46).
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await store.TrySaveAsync("proj", new SyncState("PROJ-3", "88", "hash", T0, Side.Jira), null, cancellationToken);
+
+        var index = await _table!.GetEntityAsync<TableEntity>("proj", "ado:88", cancellationToken: cancellationToken);
+        Assert.Equal("PROJ-3", index.Value.GetString("JiraKey"));
+    }
+
+    [Fact]
+    public async Task AnUpdateKeepsTheIndexRowAndTheIndexRowIsNoPair()
+    {
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var state = new SyncState("PROJ-4", "89", "hash-1", T0, Side.Jira);
+        await store.TrySaveAsync("proj", state, null, cancellationToken);
+        var stored = await store.FindByJiraKeyAsync("proj", "PROJ-4", cancellationToken);
+
+        Assert.True(await store.TrySaveAsync("proj", state with { LastSyncedHash = "hash-2" }, stored!.ETag, cancellationToken));
+
+        var found = await store.FindByAdoIdAsync("proj", "89", cancellationToken);
+        Assert.Equal("hash-2", found!.State.LastSyncedHash);
+        Assert.Null(await store.FindByAdoIdAsync("proj", "ado:89", cancellationToken));
+    }
+
+    [Fact]
+    public async Task APairSavedWithoutAnIndexRowIsStillFoundByItsWorkItem()
+    {
+        // Pairs saved before the index existed have no index row; the partition query still finds them.
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await _table!.AddEntityAsync(
+            SyncStateEntity.ToEntity("proj", new SyncState("PROJ-5", "90", "hash", T0, Side.Jira)),
+            cancellationToken);
+
+        var found = await store.FindByAdoIdAsync("proj", "90", cancellationToken);
+
+        Assert.Equal("PROJ-5", found!.State.JiraKey);
+    }
+
+    [Fact]
+    public async Task AStaleIndexRowFallsBackToTheQuery()
+    {
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await _table!.AddEntityAsync(
+            SyncStateEntity.ToEntity("proj", new SyncState("PROJ-6", "91", "hash", T0, Side.Jira)),
+            cancellationToken);
+        await _table.AddEntityAsync(new TableEntity("proj", "ado:91") { ["JiraKey"] = "PROJ-GONE" }, cancellationToken);
+
+        var found = await store.FindByAdoIdAsync("proj", "91", cancellationToken);
+
+        Assert.Equal("PROJ-6", found!.State.JiraKey);
+    }
+
+    [Fact]
+    public async Task ALeaseIsTakenOnceAndEndedByTheSaveWithItsETag()
+    {
+        // The lease of ADR 0016 against real table storage.
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var state = new SyncState("PROJ-7", "92", "hash-1", T0, Side.Jira);
+        await store.TrySaveAsync("proj", state, null, cancellationToken);
+        var read = await store.FindByJiraKeyAsync("proj", "PROJ-7", cancellationToken);
+
+        var lease = await store.TryLeaseAsync("proj", read!, T0.AddMinutes(5), cancellationToken);
+        var second = await store.TryLeaseAsync("proj", read!, T0.AddMinutes(5), cancellationToken);
+
+        Assert.NotNull(lease);
+        Assert.Null(second);
+        Assert.Equal(T0.AddMinutes(5), (await store.FindByAdoIdAsync("proj", "92", cancellationToken))!.LeasedUntil);
+        Assert.True(await store.TrySaveAsync("proj", state with { LastSyncedHash = "hash-2" }, lease, cancellationToken));
+        Assert.Null((await store.FindByJiraKeyAsync("proj", "PROJ-7", cancellationToken))!.LeasedUntil);
+    }
+
     private void SkipWithoutStorage()
     {
         if (_connection is null)
