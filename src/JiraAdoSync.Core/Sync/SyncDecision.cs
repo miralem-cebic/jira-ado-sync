@@ -36,7 +36,14 @@ public abstract record SyncDecision
 
     /// <summary>Nothing is written to the target.</summary>
     /// <param name="Reason">Why the change is not synced.</param>
-    public sealed record Skip(SkipReason Reason) : SyncDecision;
+    public sealed record Skip(SkipReason Reason) : SyncDecision
+    {
+        /// <summary>
+        /// For <see cref="SkipReason.NoChange"/>: the time of an event newer than anything the pair has seen from its side,
+        /// to store as that side's seen time (#77). Null when nothing needs storing.
+        /// </summary>
+        public DateTimeOffset? SeenAt { get; init; }
+    }
 
     /// <summary>
     /// The target must be written with <see cref="Item"/>: the fields that changed since the last sync, the others null

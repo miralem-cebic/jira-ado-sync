@@ -61,7 +61,7 @@ public class ParkedIssueTests
     {
         var decision = SyncEngine.Decide(Ado("Title", "New", 2), Saved(Parked(), 1, Side.Jira), Mapping);
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(2) }, decision);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class ParkedIssueTests
 
         var echo = SyncEngine.Decide(Jira("Renamed in ADO", "On Hold", 3), Saved(write, 2, Side.Ado), Mapping);
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), echo);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(3) }, echo);
     }
 
     [Fact]

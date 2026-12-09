@@ -92,7 +92,7 @@ public class RoundTripTests
             AdoEcho("Login bug", "Line one<br>Line two", "Active", "someone@example.com"),
             "svc-ado")!;
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), SyncEngine.Decide(echo.Event, state, Mapping));
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = echo.Event.ChangedAt }, SyncEngine.Decide(echo.Event, state, Mapping));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class RoundTripTests
             AdoEcho("Login bug", "<div>Line one</div><div>Line two</div>", "Active", "someone@example.com"),
             "svc-ado")!;
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), SyncEngine.Decide(echo.Event, state, Mapping));
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = echo.Event.ChangedAt }, SyncEngine.Decide(echo.Event, state, Mapping));
     }
 
     [Fact]

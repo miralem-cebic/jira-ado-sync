@@ -67,9 +67,13 @@ public static class SyncEngine
         if (state is not null)
         {
             // 4. Hash check: the synced field set has not changed since the last sync.
+            //    An event newer than anything its side has shown for the pair says that its side was at the stored state
+            //    then. Its time is stored, so that an older event of that side, still in the queue, is stale (#77).
             if (string.Equals(state.LastSyncedHash, hash, StringComparison.Ordinal))
             {
-                return new SyncDecision.Skip(SkipReason.NoChange);
+                return IsNewestOfItsSide(evt, state)
+                    ? new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = evt.ChangedAt }
+                    : new SyncDecision.Skip(SkipReason.NoChange);
             }
 
             // 4a. A sync from an ignored Jira state stored its hash without a status (ADR 0012). An ADO event that
@@ -82,8 +86,11 @@ public static class SyncEngine
                 return new SyncDecision.Skip(SkipReason.NoChange);
             }
 
-            // 5. Last write wins: an event older than the last applied change is stale.
-            if (evt.ChangedAt < state.LastChangedAt)
+            // 5. Last write wins: an event older than the last applied change is stale. So is an event older than one of
+            //    its own side that matched the stored state: the change it carries was undone on its side (#77). The other
+            //    side's seen time does not count; it says nothing about this side.
+            if (evt.ChangedAt < state.LastChangedAt
+                || (state.SeenAt(evt.Source) is { } seen && evt.ChangedAt < seen))
             {
                 return new SyncDecision.Skip(SkipReason.StaleEvent);
             }
@@ -97,6 +104,14 @@ public static class SyncEngine
             LastJiraStatus = LastJiraStatusAfter(evt, item, state),
         };
     }
+
+    /// <summary>
+    /// True when <paramref name="evt"/> is newer than the last applied change and than every event of its side that
+    /// matched the stored state before (#77). A repeat of an event is not newer, so it stores nothing.
+    /// </summary>
+    private static bool IsNewestOfItsSide(SyncEvent evt, SyncState state) =>
+        evt.ChangedAt > state.LastChangedAt
+        && (state.SeenAt(evt.Source) is not { } seen || evt.ChangedAt > seen);
 
     /// <summary>True for an ADO event while the pair's Jira issue sits in an ignored state (#36).</summary>
     private static bool IsParked(SyncEvent evt, SyncState? state, ProjectMapping mapping) =>

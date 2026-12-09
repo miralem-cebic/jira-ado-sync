@@ -244,6 +244,32 @@ public class AzuriteStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AStateSavedUnderTheLeaseKeepsTheLease()
+    {
+        // A seen time is stored while a processor holds the pair (#77): the lease stays, and the holder's save then fails.
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var state = new SyncState("PROJ-9", "94", "hash-1", T0, Side.Jira);
+        await store.TrySaveAsync("proj", state, null, cancellationToken);
+        var read = await store.FindByJiraKeyAsync("proj", "PROJ-9", cancellationToken);
+        var lease = await store.TryLeaseAsync("proj", read!, T0.AddMinutes(5), cancellationToken);
+        var leased = await store.FindByJiraKeyAsync("proj", "PROJ-9", cancellationToken);
+
+        var seen = await store.TryLeaseAsync(
+            "proj",
+            leased! with { State = state with { JiraSeenAt = T0.AddMinutes(1) } },
+            leased.LeasedUntil!.Value,
+            cancellationToken);
+
+        Assert.NotNull(seen);
+        var current = await store.FindByJiraKeyAsync("proj", "PROJ-9", cancellationToken);
+        Assert.Equal(T0.AddMinutes(1), current!.State.JiraSeenAt);
+        Assert.Equal(T0.AddMinutes(5), current.LeasedUntil);
+        Assert.False(await store.TrySaveAsync("proj", state with { LastSyncedHash = "hash-2" }, lease, cancellationToken));
+    }
+
+    [Fact]
     public async Task ADeletedPairTakesItsIndexRowWithItAndNeedsTheCurrentETag()
     {
         // A moved Jira issue releases or re-keys its pair (#42).

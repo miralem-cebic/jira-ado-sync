@@ -144,7 +144,7 @@ internal sealed class InMemorySyncStateStore : ISyncStateStore
             return Task.FromResult<string?>(null);
         }
 
-        _rows[key] = (row.State, row.Version + 1, until);
+        _rows[key] = (stored.State, row.Version + 1, until);
         return Task.FromResult<string?>(Etag(row.Version + 1));
     }
 

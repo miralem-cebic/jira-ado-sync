@@ -11,6 +11,8 @@ public static class SyncStateEntity
     private const string TitleHash = "TitleHash";
     private const string DescriptionHash = "DescriptionHash";
     private const string StatusHash = "StatusHash";
+    private const string JiraSeenAtColumn = "JiraSeenAt";
+    private const string AdoSeenAtColumn = "AdoSeenAt";
 
     /// <summary>The row of a linked pair: the mapping id is the partition key, the Jira issue key the row key.</summary>
     /// <param name="mappingId">The mapping id, the partition key.</param>
@@ -32,6 +34,16 @@ public static class SyncStateEntity
         if (state.LastJiraStatus is { } lastJiraStatus)
         {
             entity[LastJiraStatusColumn] = lastJiraStatus;
+        }
+
+        if (state.JiraSeenAt is { } jiraSeenAt)
+        {
+            entity[JiraSeenAtColumn] = jiraSeenAt;
+        }
+
+        if (state.AdoSeenAt is { } adoSeenAt)
+        {
+            entity[AdoSeenAtColumn] = adoSeenAt;
         }
 
         if (leasedUntil is { } lease)
@@ -66,6 +78,8 @@ public static class SyncStateEntity
         {
             FieldHashes = FieldHashesOf(entity),
             LastJiraStatus = entity.GetString(LastJiraStatusColumn),
+            JiraSeenAt = entity.GetDateTimeOffset(JiraSeenAtColumn),
+            AdoSeenAt = entity.GetDateTimeOffset(AdoSeenAtColumn),
         };
     }
 

@@ -24,8 +24,8 @@ public abstract record SyncOutcome
     public sealed record Skipped(SkipReason Reason) : SyncOutcome;
 
     /// <summary>
-    /// The target was written, but another writer saved the pair first, so the state was not saved. The change is
-    /// retried and decided again from the new state.
+    /// Another writer saved or leased the pair first, so the state was not saved; the target may have been written. The
+    /// change is retried and decided again from the new state.
     /// </summary>
     public sealed record Conflict : SyncOutcome;
 }
