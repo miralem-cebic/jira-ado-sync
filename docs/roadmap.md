@@ -97,10 +97,10 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 
 ## Phase 2: real systems
 
-- [~] Sandbox: one Jira project, one ADO project and a mapping between them. A first installation runs on Azure, made
-  by hand in the portal ([deployment.md](deployment.md), option C). It answers an unsigned delivery with `401` and a
-  signed one with `202`, and the processor handles the delivery. The Jira service account and webhook are set up with
-  the Jira administrators next, then the ADO service hook and identity
+- [~] Sandbox: Jira projects, ADO projects and mappings between them. A first installation runs on Azure, made by
+  hand in the portal ([deployment.md](deployment.md), option C), configured through `SYNC_CONFIG_JSON` (ADR 0014). The
+  ADO side is connected: the Function's identity in the organization and service hooks per mapped project. The Jira
+  service account and webhook are set up with the Jira administrators next
 - [x] Tolerate Jira states without an ADO counterpart: `ignoreJiraStates` on each mapping
   ([ADR 0012](adr/0012-tolerate-unmapped-jira-states.md)). Title, description and assignee sync while an issue sits in
   an ignored state; the state syncs in neither direction, and the echo is stopped by the hash check as well
@@ -130,7 +130,14 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
   runs it with OpenID Connect. Tested against stubbed commands; the first run against a real subscription is open
 - [x] Manual deployment in the Azure portal, documented step by step ([deployment.md](deployment.md), option C)
 - [ ] Alert on the poison queue (ADR 0010), as part of the template
-- [ ] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery
+- [~] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery. Jira to
+  ADO is done against a real ADO organization, with signed Jira deliveries sent by hand: a labelled issue created its
+  work item, a change updated it, the same delivery again ended as `NoChange`, the work item's echo as
+  `EchoSuppressed`, an older ADO change as `StaleEvent`, and a lost pair was found again by its tag. Open: ADO to Jira,
+  which needs the Jira service account
+- [ ] Two Jira projects mapped to the same ADO project: an ADO delivery goes to the first mapping with that project, so
+  the ADO to Jira direction of the second mapping finds no pair. Either the loader rejects it, or the processor looks the
+  work item up across the mappings of the project
 - [x] SBOM for the released Function (baseline rule SEC-002): `scripts/sbom.sh` writes CycloneDX JSON of
   `JiraAdoSync.Functions`, the release attaches it, CI writes it on every change
 - [ ] Release 0.1.0

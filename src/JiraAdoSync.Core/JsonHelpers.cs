@@ -43,10 +43,13 @@ internal static class JsonHelpers
         return null;
     }
 
+    /// <summary>Returns the value of a number property that fits an <see cref="int"/>. Any other value gives null.</summary>
     public static int? GetInt(JsonElement parent, string name)
     {
+        // TryGetInt32 throws for a value that is not a number, so the kind is checked first.
         if (parent.ValueKind == JsonValueKind.Object
             && parent.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
             && value.TryGetInt32(out var number))
         {
             return number;
@@ -54,4 +57,21 @@ internal static class JsonHelpers
 
         return null;
     }
+
+    /// <summary>Returns the value of a number property that fits a <see cref="long"/>. Any other value gives null.</summary>
+    public static long? GetLong(JsonElement parent, string name)
+    {
+        if (parent.ValueKind == JsonValueKind.Object
+            && parent.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt64(out var number))
+        {
+            return number;
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns <paramref name="text"/>, or null when it is null, empty or only white space.</summary>
+    public static string? NonBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 }

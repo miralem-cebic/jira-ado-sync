@@ -15,6 +15,7 @@ public sealed record AdoWorkItemChange(string ProjectName, string WorkItemId, in
 public static class AdoWebhookParser
 {
     private static readonly string[] SupportedEvents = { "workitem.created", "workitem.updated" };
+    private static readonly JsonElement Cleared = JsonElement.Parse("null");
 
     /// <param name="json">Raw service hook body.</param>
     /// <param name="serviceIdentityUniqueName">uniqueName of the identity the sync writes as. Its changes are echoes.</param>
@@ -39,7 +40,7 @@ public static class AdoWebhookParser
             return null;
         }
 
-        var fields = MergeFields(resource);
+        var fields = MergeFields(resource, out var hasFullState);
 
         var workItemId = JsonHelpers.GetScalarText(resource, "workItemId")
             ?? JsonHelpers.GetScalarText(resource, "id");
@@ -86,8 +87,8 @@ public static class AdoWebhookParser
             Source: Side.Ado,
             ChangedByServiceIdentity: changedByService,
             ChangedAt: changedAt,
-            Title: GetFieldString(fields, "System.Title") ?? string.Empty,
-            Description: AdoHtml.ToPlainText(GetFieldString(fields, "System.Description")),
+            Title: JsonHelpers.NonBlank(GetFieldString(fields, "System.Title")),
+            Description: Description(fields, hasFullState),
             Status: GetFieldString(fields, "System.State"),
             Assignee: null);
 
@@ -97,15 +98,20 @@ public static class AdoWebhookParser
     /// <summary>
     /// Builds the item's field values after this revision. The full state comes from resource.revision.fields.
     /// Changed fields from resource.fields (newValue) override it, so the result is correct whether or not
-    /// the payload contains the full state.
+    /// the payload contains the full state. A changed field with an oldValue but no newValue was cleared; it is kept as
+    /// a JSON null.
     /// </summary>
-    private static Dictionary<string, JsonElement> MergeFields(JsonElement resource)
+    /// <param name="resource">The resource of the delivery.</param>
+    /// <param name="hasFullState">True when the payload carries revision.fields, the whole item after the revision.</param>
+    private static Dictionary<string, JsonElement> MergeFields(JsonElement resource, out bool hasFullState)
     {
         var merged = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
 
+        hasFullState = false;
         if (JsonHelpers.TryGetObject(resource, "revision", out var revision)
             && JsonHelpers.TryGetObject(revision, "fields", out var fullFields))
         {
+            hasFullState = true;
             foreach (var property in fullFields.EnumerateObject())
             {
                 merged[property.Name] = property.Value;
@@ -116,15 +122,42 @@ public static class AdoWebhookParser
         {
             foreach (var property in changedFields.EnumerateObject())
             {
-                if (property.Value.ValueKind == JsonValueKind.Object
-                    && property.Value.TryGetProperty("newValue", out var newValue))
+                if (property.Value.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                if (property.Value.TryGetProperty("newValue", out var newValue))
                 {
                     merged[property.Name] = newValue;
+                }
+                else if (property.Value.TryGetProperty("oldValue", out _))
+                {
+                    merged[property.Name] = Cleared;
                 }
             }
         }
 
         return merged;
+    }
+
+    /// <summary>
+    /// The plain-text description: the field's text, empty when it was cleared or when the full state leaves it out
+    /// (Azure DevOps omits empty fields), and null (unknown) when the payload cannot tell (#29).
+    /// </summary>
+    private static string? Description(Dictionary<string, JsonElement> fields, bool hasFullState)
+    {
+        if (!fields.TryGetValue("System.Description", out var value))
+        {
+            return hasFullState ? string.Empty : null;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => AdoHtml.ToPlainText(value.GetString()),
+            JsonValueKind.Null => string.Empty,
+            _ => null,
+        };
     }
 
     private static string? GetFieldString(Dictionary<string, JsonElement> fields, string name) =>
