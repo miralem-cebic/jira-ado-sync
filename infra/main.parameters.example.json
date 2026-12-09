@@ -15,6 +15,9 @@
     },
     "maximumInstanceCount": {
       "value": 40
+    },
+    "alertEmail": {
+      "value": ""
     }
   }
 }

@@ -15,8 +15,12 @@ group, because they must be unique in Azure.
 | Function App | `func-jira-ado-sync-<suffix>` | Linux, .NET 10 isolated worker, HTTPS only, system-assigned managed identity |
 | Flex Consumption plan | `asp-jira-ado-sync` | Scales to zero; at most 40 instances by default |
 | Storage account | `stjiraadosync<suffix>` | `AzureWebJobsStorage`: container `raw-deliveries`, queue `sync-deliveries`, table `SyncItems` (the host creates them at startup), and the deployment package. A lifecycle rule deletes raw deliveries after seven days (ADR 0004) |
-| Key Vault | `kv-jira-ado-sync-<suffix>` | The four secrets below. Azure RBAC, public network access on (ADR 0011) |
-| Application Insights, Log Analytics | `appi-jira-ado-sync`, `log-jira-ado-sync` | The host's log lines, 30 days |
+| Key Vault | `kv-jira-ado-sync-<suffix>` | The four secrets below. Azure RBAC, public network access on (ADR 0011), purge protection on, audit log in Log Analytics |
+| Application Insights, Log Analytics | `appi-jira-ado-sync`, `log-jira-ado-sync` | The host's log lines and the Key Vault audit log, 30 days |
+| Alerts | `alert-jira-ado-sync-poison-queue`, `-processing-failures`, `-webhook-5xx` | Log alerts on Application Insights, every five minutes. With the parameter `alertEmail` they also send an e-mail (action group `ag-jira-ado-sync`) |
+
+Purge protection cannot be turned off again: a deleted secret stays recoverable for 90 days, and a vault with the same
+name cannot be created in that time.
 
 The app settings reference the secrets in Key Vault (`@Microsoft.KeyVault(...)`). The configuration file names the app
 settings (`jira.apiTokenSetting` and the others); the defaults match [config.example.json](../config/config.example.json).

@@ -17,6 +17,9 @@ public enum DropReason
 
     /// <summary>The Jira project or ADO project of the change has no mapping in the configuration.</summary>
     UnmappedProject,
+
+    /// <summary>The issue or work item to write no longer exists (#30).</summary>
+    TargetGone,
 }
 
 /// <summary>What <see cref="DeliveryProcessor.ProcessAsync"/> did with one delivery.</summary>
@@ -36,6 +39,14 @@ public abstract record DeliveryOutcome
     /// <summary>The delivery cannot be synced. The queue completes the message.</summary>
     /// <param name="Reason">Why the delivery is dropped.</param>
     public sealed record Dropped(DropReason Reason) : DeliveryOutcome;
+
+    /// <summary>
+    /// The target refused the write in a way that a retry cannot fix, so the message was put into the poison queue at once
+    /// for a replay after the cause is fixed (#30).
+    /// </summary>
+    /// <param name="SourceItemId">The Jira issue key or the ADO work item id of the item, for the log.</param>
+    /// <param name="Reason">The operation and the status code that the target answered with.</param>
+    public sealed record Parked(string SourceItemId, string Reason) : DeliveryOutcome;
 
     /// <summary>Another writer changed the pair first. The host throws, so that the queue retries the message (ADR 0004).</summary>
     /// <param name="SourceItemId">The Jira issue key or the ADO work item id of the item, for the log.</param>

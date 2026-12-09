@@ -51,7 +51,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, "Azure DevOps PATCH work item", itemEndpoint: true);
     }
 
     /// <inheritdoc />
@@ -66,7 +66,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(AdoWiql.FindCreated(jiraKey), Encoding.UTF8, "application/json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, "Azure DevOps WIQL query", itemEndpoint: false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var ids = JsonNode.Parse(json)?["workItems"]?.AsArray()
@@ -100,7 +100,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, "Azure DevOps POST work item", itemEndpoint: false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var id = JsonNode.Parse(json)?["id"]?.GetValue<int>()
@@ -117,13 +117,20 @@ public sealed class AdoClient : IAdoClient
         var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workitems/{Uri.EscapeDataString(workItemId)}"
             + $"?api-version={ApiVersion}";
         using var response = await _http.DeleteAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+
+        // A duplicate that is already gone needs no delete.
+        if (response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+        {
+            return;
+        }
+
+        TargetResponse.EnsureSuccess(response, "Azure DevOps DELETE work item", itemEndpoint: true);
     }
 
     private async Task<int> ReadRevisionAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work item", itemEndpoint: true);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonNode.Parse(json)?["rev"]?.GetValue<int>()

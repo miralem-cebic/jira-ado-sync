@@ -70,7 +70,7 @@ public class JiraClientTests
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"fields\":{\"status\":{\"name\":\"To Do\"}}}"));
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"transitions\":[]}"));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<JiraAdoSync.Core.Ports.TargetRejectedException>(() =>
             client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), CancellationToken.None));
 
         Assert.DoesNotContain(stub.Requests, request => request.Method == HttpMethod.Post);
