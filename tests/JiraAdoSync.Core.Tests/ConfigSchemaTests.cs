@@ -49,6 +49,11 @@ public class ConfigSchemaTests
         yield return Case("createInAdo label with a space", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync ado", new JsonObject { ["Story"] = "User Story" })), valid: false);
         yield return Case("createInAdo without work item types", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject())), valid: false);
         yield return Case("createInAdo with an empty work item type", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject { ["Story"] = "" })), valid: false);
+        yield return Case("managed identity with a patSetting", Variant(n => Obj(n, "azureDevOps")["patSetting"] = JsonValue.Create("ADO_PAT")), valid: false);
+        yield return Case("a project mapping that is null", Variant(n => n["projectMappings"]!.AsArray().Add(null)), valid: false);
+        yield return Case("an ADO state that is null", Variant(n => Mapping(n)["statusMap"]!.AsObject()["Done"] = null), valid: false);
+        yield return Case("an ignored state that is null", Variant(n => Mapping(n)["ignoreJiraStates"] = new JsonArray("Backlog", null)), valid: false);
+        yield return Case("a work item type that is null", Variant(n => Mapping(n)["createInAdo"] = CreateInAdo("sync-ado", new JsonObject { ["Story"] = null })), valid: false);
         yield return Case("createInAdo with an unknown property", Variant(n => Mapping(n)["createInAdo"] = new JsonObject { ["jiraLabel"] = "sync-ado", ["workItemTypes"] = new JsonObject { ["Story"] = "User Story" }, ["tag"] = "x" }), valid: false);
     }
 

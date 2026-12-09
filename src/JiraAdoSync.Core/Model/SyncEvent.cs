@@ -3,12 +3,14 @@ namespace JiraAdoSync.Core.Model;
 /// <summary>
 /// A change as received from one side, in that side's own vocabulary.
 /// The status is the source-side state name (a Jira status for Jira, an ADO state for ADO).
+/// A null title or description is unknown: the payload did not carry it, so it is not written. An empty description
+/// is known to be empty and is written as such (#29). A title is never empty on either side, so a blank one is unknown.
 /// </summary>
 public sealed record SyncEvent(
     Side Source,
     bool ChangedByServiceIdentity,
     DateTimeOffset ChangedAt,
-    string Title,
+    string? Title,
     string? Description,
     string? Status,
     string? Assignee)

@@ -48,8 +48,13 @@ If your site hides the *Labels* field on epics, check three things:
 
 ## Narrow the webhook as well
 
-The Jira webhook can carry a JQL filter, for example `project = PROJ AND labels = "sync-ado"`. Issues without the label
-then never reach the Function, and their content does not leave Jira. Check in your site which fields the webhook
-filter accepts. The webhook is registered once per project or globally (DESIGN.md section 11, open).
+The Jira webhook carries a JQL filter on the mapped projects, for example `project in (PROJ, OTHER)`. It can also
+filter on the label: `project in (PROJ, OTHER) AND labels = "sync-ado"`. Choose with the consequence in mind:
 
-Without the label filter on the webhook, the receiver gets every issue and the sync has to decide on the label alone.
+- **With the label filter,** only issues that carry the label leave Jira. Removing the label then also stops the Jira
+  changes of that issue from reaching Azure DevOps. The pair stays, and changes from Azure DevOps still reach Jira.
+- **Without it,** every change in the mapped projects reaches the Function. It skips issues without a pair and without
+  the label as `NotLinked`, and the stored copies are deleted after seven days (ADR 0004).
+
+Check in your site which fields the webhook filter accepts. The proposal is one admin webhook for the site, created in
+the Jira settings (roadmap, Phase 2).

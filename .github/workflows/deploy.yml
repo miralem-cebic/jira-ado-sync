@@ -1,8 +1,9 @@
 name: Deploy
 
-# Deploys to Azure with scripts/deploy-azure.sh (docs/deployment.md, ADR 0011). Started by hand. A GitHub environment
-# holds the variables of one installation; none of them is a secret. The login uses OpenID Connect, so no Azure
-# credential is stored in GitHub.
+# Deploys to Azure with scripts/deploy-azure.sh (docs/deployment.md, ADR 0011). Started by hand, from main only, after
+# the gate. A GitHub environment holds the values of one installation as secrets: none of them is a credential, but run
+# logs of a public repository are readable by anyone, and only secrets are masked there (#25). The login uses OpenID
+# Connect, so no Azure credential is stored in GitHub.
 
 on:
   workflow_dispatch:
@@ -29,31 +30,43 @@ jobs:
       id-token: write
     env:
       TARGET_ENVIRONMENT: ${{ inputs.environment }}
-      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
-      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
-      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
-      AZURE_DEPLOYER_OBJECT_ID: ${{ vars.AZURE_DEPLOYER_OBJECT_ID }}
-      SYNC_CONFIG_JSON: ${{ vars.SYNC_CONFIG_JSON }}
-      INFRA_PARAMETERS_JSON: ${{ vars.INFRA_PARAMETERS_JSON }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
+      AZURE_LOCATION: ${{ secrets.AZURE_LOCATION }}
+      AZURE_DEPLOYER_OBJECT_ID: ${{ secrets.AZURE_DEPLOYER_OBJECT_ID }}
+      SYNC_CONFIG_JSON: ${{ secrets.SYNC_CONFIG_JSON }}
+      INFRA_PARAMETERS_JSON: ${{ secrets.INFRA_PARAMETERS_JSON }}
     steps:
+      # Only reviewed code is deployed (#49). Restrict the environment to main as well (docs/deployment.md).
+      - name: Deploy from main only
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy runs from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - name: Check the variables of the environment
+      - name: Check the secrets of the environment
         run: |
           missing=0
           for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP AZURE_LOCATION \
             AZURE_DEPLOYER_OBJECT_ID SYNC_CONFIG_JSON; do
             if [ -z "${!name}" ]; then
-              echo "::error::Variable $name is not set in the environment $TARGET_ENVIRONMENT."
+              echo "::error::Secret $name is not set in the environment $TARGET_ENVIRONMENT."
               missing=1
             fi
           done
           exit "$missing"
+
+      # The same gate as CI, on the commit that is deployed.
+      - name: Gate
+        run: scripts/verify.sh
 
       # Native login instead of a third-party action: the runner has the Azure CLI.
       - name: Sign in to Azure with OpenID Connect
