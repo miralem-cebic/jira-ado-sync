@@ -233,7 +233,8 @@ describes how to switch it.
 ## Operations
 
 - **Logs.** The host writes one line when a delivery is answered and one when it is processed. Each line carries the
-  source, the item, the blob name and the decision. Bodies and secrets are never logged.
+  source, the item, the blob name and the decision. Bodies and secrets are never logged. When Jira or Azure DevOps
+  refuse a write, the error says why: their error message, at most 300 characters, without e-mail addresses (#47).
 - **Responses.** `202` when the delivery is stored and queued, `401` for a missing or wrong credential, `400` when the body
   is not JSON, `413` when the body is over 2 MiB ([ADR 0009](docs/adr/0009-maximum-webhook-body-size.md)), and `503` when
   the body or the message could not be written. Jira and Azure DevOps retry `503` ([ADR 0007](docs/adr/0007-webhook-receiver-status-codes.md)).

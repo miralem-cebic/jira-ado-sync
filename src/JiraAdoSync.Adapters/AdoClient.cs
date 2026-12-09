@@ -70,7 +70,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps PATCH work item", itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps PATCH work item", itemEndpoint: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -85,7 +85,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(AdoWiql.FindCreated(jiraKey), Encoding.UTF8, "application/json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps WIQL query", itemEndpoint: false);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps WIQL query", itemEndpoint: false, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var ids = JsonNode.Parse(json)?["workItems"]?.AsArray()
@@ -115,7 +115,7 @@ public sealed class AdoClient : IAdoClient
             + $"&api-version={ApiVersion}";
 
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work items", itemEndpoint: false);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps GET work items", itemEndpoint: false, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return JsonNode.Parse(json)?["value"]?.AsArray()
@@ -150,7 +150,7 @@ public sealed class AdoClient : IAdoClient
             Content = new StringContent(patch, Encoding.UTF8, "application/json-patch+json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps POST work item", itemEndpoint: false);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps POST work item", itemEndpoint: false, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var id = JsonNode.Parse(json)?["id"]?.GetValue<int>()
@@ -174,14 +174,14 @@ public sealed class AdoClient : IAdoClient
             return;
         }
 
-        TargetResponse.EnsureSuccess(response, "Azure DevOps DELETE work item", itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps DELETE work item", itemEndpoint: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The revision of the work item and the time of its last change, if the response has one.</summary>
     private async Task<(int Revision, DateTimeOffset? LastChanged)> ReadRevisionAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work item", itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps GET work item", itemEndpoint: true, cancellationToken).ConfigureAwait(false);
 
         var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
         var revision = json?["rev"]?.GetValue<int>()
@@ -210,7 +210,7 @@ public sealed class AdoClient : IAdoClient
             + $"?$top={Window}&$skip={skip}&api-version={ApiVersion}";
 
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work item updates", itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, "Azure DevOps GET work item updates", itemEndpoint: true, cancellationToken).ConfigureAwait(false);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         return AdoUpdates.FieldsChangedAfter(json, changedAt, _options.ServiceIdentity);
