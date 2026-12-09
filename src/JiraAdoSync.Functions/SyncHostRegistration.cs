@@ -88,6 +88,8 @@ public static class SyncHostRegistration
             new BlobContainerClient(storage, StorageNames.RawDeliveryContainer)));
         services.AddSingleton<IDeliveryDispatcher>(_ => new StorageQueueDispatcher(
             StorageClients.CreateDeliveryQueue(storage, StorageNames.DeliveryQueue)));
+        services.AddSingleton<IDeliveryParking>(_ => new StorageQueueParking(
+            StorageClients.CreateDeliveryQueue(storage, StorageNames.PoisonQueue)));
         services.AddSingleton<ISyncStateStore>(_ => new TableSyncStateStore(
             new TableClient(storage, StorageNames.SyncItemsTable)));
         services.AddSingleton<WebhookReceiver>();

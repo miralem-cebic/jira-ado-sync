@@ -20,12 +20,19 @@ public sealed class DeliveryProcessor
     private readonly SyncProcessor _sync;
     private readonly SyncIdentities _identities;
     private readonly IReadOnlyList<ProjectMapping> _mappings;
+    private readonly IDeliveryParking _parking;
 
     /// <param name="store">Keeps the raw bodies.</param>
     /// <param name="sync">Runs the sync for one change.</param>
     /// <param name="identities">The identities the sync writes as, for the echo check.</param>
     /// <param name="mappings">The project mappings from the configuration.</param>
-    public DeliveryProcessor(IRawDeliveryStore store, SyncProcessor sync, SyncIdentities identities, IReadOnlyList<ProjectMapping> mappings)
+    /// <param name="parking">Puts a delivery that a retry cannot fix into the poison queue at once (#30).</param>
+    public DeliveryProcessor(
+        IRawDeliveryStore store,
+        SyncProcessor sync,
+        SyncIdentities identities,
+        IReadOnlyList<ProjectMapping> mappings,
+        IDeliveryParking parking)
     {
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentException.ThrowIfNullOrEmpty(identities.JiraServiceAccountId);
@@ -35,6 +42,7 @@ public sealed class DeliveryProcessor
         _sync = sync ?? throw new ArgumentNullException(nameof(sync));
         _identities = identities;
         _mappings = mappings ?? throw new ArgumentNullException(nameof(mappings));
+        _parking = parking ?? throw new ArgumentNullException(nameof(parking));
     }
 
     /// <summary>Processes one queued delivery. Safe to call again for the same message.</summary>
@@ -71,7 +79,27 @@ public sealed class DeliveryProcessor
             return new DeliveryOutcome.Dropped(DropReason.UnmappedProject);
         }
 
-        var outcome = await _sync.ProcessAsync(parsed.Change, mapping, cancellationToken).ConfigureAwait(false);
+        SyncOutcome outcome;
+        try
+        {
+            outcome = await _sync.ProcessAsync(parsed.Change, mapping, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TargetRejectedException rejected) when (rejected.Failure == TargetFailure.Gone)
+        {
+            // The item was deleted on the other side: no retry and no replay can write it (#30).
+            return new DeliveryOutcome.Dropped(DropReason.TargetGone);
+        }
+        catch (TargetRejectedException rejected)
+        {
+            // Retrying cannot fix it, but a fix of the cause and a replay can (#30). If parking fails, the queue retries.
+            if (!await _parking.TryParkAsync(message, cancellationToken).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            return new DeliveryOutcome.Parked(parsed.Change.SourceItemId, rejected.Message);
+        }
+
         return outcome is SyncOutcome.Conflict
             ? new DeliveryOutcome.RetryLater(parsed.Change.SourceItemId)
             : new DeliveryOutcome.Processed(outcome, parsed.Change.SourceItemId);

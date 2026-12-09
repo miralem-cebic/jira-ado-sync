@@ -114,12 +114,12 @@ public class AdoClientTests
     }
 
     [Fact]
-    public async Task RejectedCreateThrowsSoTheQueueRetries()
+    public async Task RejectedCreateIsParkedNotRetried()
     {
         var (client, stub) = Create();
         stub.Enqueue(Reply(HttpStatusCode.BadRequest));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.CreateAsync(
+        await Assert.ThrowsAsync<JiraAdoSync.Core.Ports.TargetRejectedException>(() => client.CreateAsync(
             "PROJ-7", "User Story", new CanonicalItem("Title", null, null, null), Mapping(), CancellationToken.None));
     }
 
