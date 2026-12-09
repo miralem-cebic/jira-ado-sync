@@ -231,7 +231,8 @@ Access to storage with the managed identity is not implemented yet, so the stora
 
   ```bash
   pip install -r scripts/requirements-replay.txt
-  python3 scripts/replay-poison.py --connection-string "$AZURE_STORAGE_CONNECTION" --dry-run
+  read -rs AZURE_STORAGE_CONNECTION_STRING && export AZURE_STORAGE_CONNECTION_STRING
+  python3 scripts/replay-poison.py --dry-run
   ```
 
 - **Smoke script.** [scripts/smoke-local.py](scripts/smoke-local.py) checks the status codes and security headers of a

@@ -6,11 +6,15 @@ A message whose raw body is missing in the raw-deliveries container cannot be re
 is reported. The messages are read with the same Base64 encoding that the Functions queue trigger uses.
 
 Usage:
-    python3 scripts/replay-poison.py --connection-string "<storage connection string>" [--dry-run] [--limit 32]
+    AZURE_STORAGE_CONNECTION_STRING="<storage connection string>" python3 scripts/replay-poison.py [--dry-run] [--limit 32]
+
+The connection string comes from the environment, so that it stays off the command line, where other processes and the
+shell history can read it.
 """
 
 import argparse
 import json
+import os
 import sys
 
 from azure.storage.blob import BlobClient
@@ -37,15 +41,17 @@ def body_exists(connection_string: str, blob_name: str) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Replay the poison queue of the delivery queue (ADR 0010).")
-    parser.add_argument("--connection-string", required=True, help="Storage connection string. Keep it out of shell history.")
     parser.add_argument("--dry-run", action="store_true", help="List the messages and their bodies, change nothing.")
     parser.add_argument("--limit", type=int, default=32, help="Most messages to handle in one run (1 to 32).")
     args = parser.parse_args()
     if not 1 <= args.limit <= 32:
         parser.error("--limit must be between 1 and 32")
+    connection_string = os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
+    if not connection_string:
+        parser.error("set AZURE_STORAGE_CONNECTION_STRING to the storage connection string")
 
-    poison = queue(args.connection_string, POISON_QUEUE)
-    delivery = queue(args.connection_string, DELIVERY_QUEUE)
+    poison = queue(connection_string, POISON_QUEUE)
+    delivery = queue(connection_string, DELIVERY_QUEUE)
 
     # A dry run only peeks. Receiving would hide the messages for the visibility timeout, and a real run started right
     # after would find nothing.
@@ -66,7 +72,7 @@ def main() -> int:
             missing += 1
             continue
 
-        if not body_exists(args.connection_string, blob_name):
+        if not body_exists(connection_string, blob_name):
             print(f"{source} {blob_name}: body is gone, left in the poison queue")
             missing += 1
             continue
