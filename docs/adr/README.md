@@ -23,3 +23,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0012](0012-tolerate-unmapped-jira-states.md) | Tolerate Jira states without an ADO counterpart | Accepted |
 | [0013](0013-create-ado-work-items-for-labelled-jira-issues.md) | Create the ADO work item for labelled Jira issues | Accepted |
 | [0014](0014-configuration-from-an-app-setting.md) | Configuration from an app setting | Accepted |
+| [0015](0015-classify-permanent-target-failures.md) | Classify permanent failures of a write | Accepted |

@@ -50,7 +50,8 @@ public sealed class JiraClient : IJiraClient
 
         var transitions = await GetAsync($"{issuePath}/transitions", cancellationToken).ConfigureAwait(false);
         var transitionId = JiraRequests.FindTransitionId(transitions, targetStatus)
-            ?? throw new InvalidOperationException(
+            ?? throw new TargetRejectedException(
+                TargetFailure.Rejected,
                 $"No Jira transition of {issueKey} leads from '{current}' to '{targetStatus}'. The workflow needs one.");
 
         await SendAsync(
@@ -69,7 +70,7 @@ public sealed class JiraClient : IJiraClient
     private async Task<string> GetAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, "Jira GET " + What(path), itemEndpoint: true);
         return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -80,6 +81,10 @@ public sealed class JiraClient : IJiraClient
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        TargetResponse.EnsureSuccess(response, $"Jira {method} {What(path)}", itemEndpoint: true);
     }
+
+    /// <summary>Names the resource of a path for a log line: the issue or its transitions, without the key or a query.</summary>
+    private static string What(string path) =>
+        path.Contains("/transitions", StringComparison.Ordinal) ? "issue transitions" : "issue";
 }

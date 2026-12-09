@@ -30,6 +30,10 @@ public sealed class DeliveryProcessorFunction(DeliveryProcessor processor, ILogg
                 SyncLog.DeliveryDropped(logger, delivery.Source, delivery.BlobName, dropped.Reason);
                 break;
 
+            case DeliveryOutcome.Parked parked:
+                SyncLog.DeliveryParked(logger, delivery.Source, parked.SourceItemId, delivery.BlobName, parked.Reason);
+                break;
+
             case DeliveryOutcome.RetryLater retry:
                 SyncLog.DeliveryRetried(logger, delivery.Source, retry.SourceItemId, delivery.BlobName);
                 break;

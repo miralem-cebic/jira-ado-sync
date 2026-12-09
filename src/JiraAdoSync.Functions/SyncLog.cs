@@ -26,6 +26,9 @@ internal static partial class SyncLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery {Source} ({BlobName}) dropped: {Reason}.")]
     public static partial void DeliveryDropped(ILogger logger, Side source, string blobName, DropReason reason);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery {Source} item {ItemId} ({BlobName}) parked in the poison queue: {Reason}")]
+    public static partial void DeliveryParked(ILogger logger, Side source, string itemId, string blobName, string reason);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery {Source} item {ItemId} ({BlobName}) lost a save race and is retried.")]
     public static partial void DeliveryRetried(ILogger logger, Side source, string itemId, string blobName);
 }

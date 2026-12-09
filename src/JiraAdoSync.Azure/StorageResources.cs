@@ -16,6 +16,8 @@ public static class StorageResources
             .CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         await StorageClients.CreateDeliveryQueue(connectionString, StorageNames.DeliveryQueue)
             .CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        await StorageClients.CreateDeliveryQueue(connectionString, StorageNames.PoisonQueue)
+            .CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         await new TableClient(connectionString, StorageNames.SyncItemsTable)
             .CreateIfNotExistsAsync(cancellationToken).ConfigureAwait(false);
     }
