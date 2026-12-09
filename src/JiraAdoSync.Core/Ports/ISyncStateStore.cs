@@ -36,4 +36,10 @@ public interface ISyncStateStore
     /// row changed first. A save with that ETag ends the lease.
     /// </summary>
     Task<string?> TryLeaseAsync(string mappingId, StoredSyncState stored, DateTimeOffset until, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes the pair, only when its row still has the ETag of <paramref name="stored"/> (#42). Returns false when the
+    /// row changed first.
+    /// </summary>
+    Task<bool> TryDeleteAsync(string mappingId, StoredSyncState stored, CancellationToken cancellationToken);
 }

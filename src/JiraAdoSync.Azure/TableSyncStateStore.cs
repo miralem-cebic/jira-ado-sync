@@ -84,6 +84,36 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
     }
 
     /// <inheritdoc />
+    public async Task<bool> TryDeleteAsync(string mappingId, StoredSyncState stored, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+
+        try
+        {
+            await _table.DeleteEntityAsync(mappingId, stored.State.JiraKey, new ETag(stored.ETag), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RequestFailedException ex) when (ex.Status is 404 or 412)
+        {
+            return false;
+        }
+
+        // The index row goes too. A pair saved before the index existed has none; a left-over row would only be stale,
+        // and the lookup falls back to the query then.
+        try
+        {
+            await _table.DeleteEntityAsync(mappingId, IndexPrefix + stored.State.AdoWorkItemId, ETag.All, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            // No index row.
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> TrySaveAsync(string mappingId, SyncState state, string? expectedETag, CancellationToken cancellationToken)
     {
         var entity = SyncStateEntity.ToEntity(mappingId, state);

@@ -20,4 +20,7 @@ public sealed record SyncEvent(
 
     /// <summary>The Jira issue type name, e.g. <c>Story</c>. Null for ADO events and when the payload has none.</summary>
     public string? IssueType { get; init; }
+
+    /// <summary>The key the Jira issue had before it was moved to another project, or null (#42).</summary>
+    public string? MovedFromKey { get; init; }
 }

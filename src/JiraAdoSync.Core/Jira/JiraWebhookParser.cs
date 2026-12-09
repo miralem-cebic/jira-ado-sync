@@ -95,6 +95,7 @@ public static class JiraWebhookParser
             Assignee: null)
         {
             Labels = Labels(fields),
+            MovedFromKey = MovedFromKey(root, issueKey),
             IssueType = issueType,
         };
 
@@ -113,5 +114,31 @@ public static class JiraWebhookParser
             .Where(label => label.ValueKind == JsonValueKind.String)
             .Select(label => label.GetString()!)
             .ToArray();
+    }
+
+    /// <summary>
+    /// The key the issue had before a move to another project (#42): the changelog of the delivery then has an item
+    /// <c>Key</c> from the old to the new key. Null when the issue was not moved.
+    /// </summary>
+    private static string? MovedFromKey(JsonElement root, string issueKey)
+    {
+        if (!JsonHelpers.TryGetObject(root, "changelog", out var changelog)
+            || !changelog.TryGetProperty("items", out var items)
+            || items.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var item in items.EnumerateArray())
+        {
+            if (string.Equals(JsonHelpers.GetString(item, "field"), "Key", StringComparison.OrdinalIgnoreCase)
+                && JsonHelpers.GetString(item, "fromString") is { Length: > 0 } oldKey
+                && !string.Equals(oldKey, issueKey, StringComparison.Ordinal))
+            {
+                return oldKey;
+            }
+        }
+
+        return null;
     }
 }

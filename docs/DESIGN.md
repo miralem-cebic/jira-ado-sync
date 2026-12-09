@@ -97,6 +97,12 @@ query, and its next save writes the index row.
 4. Apply the status and field mapping from the config to the target.
 5. Write to the target and record the new `LastSyncedHash`, `LastWriterSystem`, and version.
 
+A Jira issue moved to another project gets a new key, and the delivery's changelog has an item `Key` from the old key
+(#42). If the old project is mapped, its pair follows: within the same ADO project the pair moves to the new key and
+keeps its work item; into another ADO project the old pair is released, because Jira still answers to the old key and
+two work items must not write to one issue. A labelled issue then gets its work item in the new project; the old one
+stays where it is and is no longer synced.
+
 Unknown and empty values: a field the delivery does not carry is unknown (null) and is not written. A title is never
 empty on either side, so a blank title is unknown too. An empty description is known: Jira sends `description: null`,
 Azure DevOps leaves the field out of the full state or sends a change without `newValue`. It is written as an empty
