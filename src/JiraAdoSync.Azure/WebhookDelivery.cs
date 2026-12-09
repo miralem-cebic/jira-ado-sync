@@ -47,6 +47,12 @@ public static class WebhookDelivery
 
         try
         {
+            // Credentials in a header are checked before up to MaxBodyBytes are read (#43).
+            if (!receiver.MayReadBody(source, authorizationHeader))
+            {
+                return WebhookAnswer.ForResult(ReceiveResult.Unauthorized);
+            }
+
             var bytes = await RequestBodyReader.ReadAsync(body, WebhookLimits.MaxBodyBytes, cancellationToken).ConfigureAwait(false);
             if (bytes is null)
             {
