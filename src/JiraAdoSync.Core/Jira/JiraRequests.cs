@@ -20,9 +20,10 @@ public static class JiraRequests
             fields["summary"] = JsonValue.Create(item.Title);
         }
 
+        // An empty description is written as null, which clears the field (#29). Null leaves it unchanged.
         if (item.Description is not null)
         {
-            fields["description"] = AdfText.FromPlainText(item.Description);
+            fields["description"] = item.Description.Length == 0 ? null : AdfText.FromPlainText(item.Description);
         }
 
         return new JsonObject { ["fields"] = fields }.ToJsonString();

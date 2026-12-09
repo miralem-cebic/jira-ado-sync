@@ -14,6 +14,8 @@ public sealed record JiraIssueChange(string ProjectKey, string IssueKey, SyncEve
 public static class JiraWebhookParser
 {
     private static readonly string[] SupportedEvents = { "jira:issue_created", "jira:issue_updated" };
+    private static readonly long MinMillis = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+    private static readonly long MaxMillis = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
 
     /// <param name="json">Raw webhook body.</param>
     /// <param name="serviceAccountId">accountId of the sync's own Jira service account. Its changes are echoes.</param>
@@ -46,7 +48,8 @@ public static class JiraWebhookParser
         }
 
         // Jira always sends a millisecond timestamp for webhooks. Without it, last-write-wins cannot work.
-        if (!root.TryGetProperty("timestamp", out var timestamp) || !timestamp.TryGetInt64(out var millis))
+        var millis = JsonHelpers.GetLong(root, "timestamp");
+        if (millis is null || millis < MinMillis || millis > MaxMillis)
         {
             return null;
         }
@@ -64,9 +67,14 @@ public static class JiraWebhookParser
         var changedByService = actorId is not null
             && string.Equals(actorId, serviceAccountId, StringComparison.Ordinal);
 
-        var description = fields.TryGetProperty("description", out var descriptionNode)
-            ? AdfText.ToPlainText(descriptionNode)
-            : null;
+        // Jira sends null for an empty description: it is known to be empty. A missing property leaves it unknown.
+        string? description = null;
+        if (fields.TryGetProperty("description", out var descriptionNode))
+        {
+            description = descriptionNode.ValueKind == JsonValueKind.Null
+                ? string.Empty
+                : AdfText.ToPlainText(descriptionNode);
+        }
 
         var status = JsonHelpers.TryGetObject(fields, "status", out var statusNode)
             ? JsonHelpers.GetString(statusNode, "name")
@@ -80,8 +88,8 @@ public static class JiraWebhookParser
         var evt = new SyncEvent(
             Source: Side.Jira,
             ChangedByServiceIdentity: changedByService,
-            ChangedAt: DateTimeOffset.FromUnixTimeMilliseconds(millis),
-            Title: JsonHelpers.GetString(fields, "summary") ?? string.Empty,
+            ChangedAt: DateTimeOffset.FromUnixTimeMilliseconds(millis.Value),
+            Title: JsonHelpers.NonBlank(JsonHelpers.GetString(fields, "summary")),
             Description: description,
             Status: status,
             Assignee: null)
