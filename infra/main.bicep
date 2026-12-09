@@ -86,6 +86,10 @@ var secretNames = {
 // Built-in role definitions.
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
+var storageBlobDataOwnerRoleId = 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+var storageBlobDataReaderRoleId = '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
+var storageQueueDataContributorRoleId = '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
+var storageTableDataContributorRoleId = '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
 
 var deploymentContainerName = 'app-package-${take(uniqueString(resourceGroup().id, functionAppName), 13)}'
 
@@ -124,8 +128,8 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
-    // The host reads AzureWebJobsStorage as a connection string (ADR 0008). Identity-based access is a roadmap item.
-    allowSharedKeyAccess: true
+    // The host, the runtime and the deployment reach the account with the Function's identity (ADR 0017): no keys.
+    allowSharedKeyAccess: false
   }
 }
 
@@ -212,8 +216,6 @@ resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
   }
 }
 
-var storageConnectionString = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};AccountKey=${storage.listKeys().keys[0].value};EndpointSuffix=${environment().suffixes.storage}'
-
 // The configuration is not secret: it names the settings that hold the secrets (DESIGN.md, section 9).
 var configSettings = empty(syncConfig)
   ? []
@@ -243,12 +245,9 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
       // Flex Consumption sets the runtime in functionAppConfig, not with FUNCTIONS_WORKER_RUNTIME.
       appSettings: concat(configSettings, [
         {
-          name: 'AzureWebJobsStorage'
-          value: storageConnectionString
-        }
-        {
-          name: 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
-          value: storageConnectionString
+          // Identity-based connection (ADR 0017): the runtime and the host use the Function's managed identity.
+          name: 'AzureWebJobsStorage__accountName'
+          value: storage.name
         }
         {
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
@@ -278,8 +277,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           type: 'blobContainer'
           value: '${storage.properties.primaryEndpoints.blob}${deploymentContainer.name}'
           authentication: {
-            type: 'StorageAccountConnectionString'
-            storageAccountConnectionStringName: 'DEPLOYMENT_STORAGE_CONNECTION_STRING'
+            type: 'SystemAssignedIdentity'
           }
         }
       }
@@ -401,6 +399,44 @@ resource functionReadsSecrets 'Microsoft.Authorization/roleAssignments@2022-04-0
     principalType: 'ServicePrincipal'
   }
 }
+
+// The Function reaches its storage with its identity (ADR 0017): blobs (leases, raw deliveries, the deployment package),
+// queues and the table.
+var functionStorageRoles = [
+  storageBlobDataOwnerRoleId
+  storageQueueDataContributorRoleId
+  storageTableDataContributorRoleId
+]
+
+resource functionUsesStorage 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in functionStorageRoles: {
+    name: guid(storage.id, functionApp.id, roleId)
+    scope: storage
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: functionApp.identity.principalId
+      principalType: 'ServicePrincipal'
+    }
+  }
+]
+
+// Whoever deploys replays the poison queue (docs/runbooks/poison-queue.md): read the raw deliveries, move the messages.
+var deployerStorageRoles = [
+  storageBlobDataReaderRoleId
+  storageQueueDataContributorRoleId
+]
+
+resource deployerReplaysPoison 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for roleId in deployerStorageRoles: if (!empty(deployerPrincipalId)) {
+    name: guid(storage.id, deployerPrincipalId, roleId)
+    scope: storage
+    properties: {
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleId)
+      principalId: deployerPrincipalId
+      principalType: deployerPrincipalType
+    }
+  }
+]
 
 // Whoever deploys writes the secrets. Without this role, even an Owner of the subscription cannot.
 resource deployerWritesSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployerPrincipalId)) {

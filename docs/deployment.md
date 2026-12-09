@@ -120,8 +120,9 @@ The portal path needs no tools on your machine. Use the names from the table abo
 `project=jira-ado-sync` on every resource.
 
 1. Create the resource group, a Log Analytics workspace and Application Insights on that workspace.
-2. Create the storage account: Standard, LRS. Keep "Allow storage account key access" on, because the host reads the
-   storage as a connection string (ADR 0008).
+2. Create the storage account: Standard, LRS. The portal creates the Function App with a connection string; to work
+   without keys, follow [Switch storage to the managed identity](#switch-storage-to-the-managed-identity) afterwards
+   (ADR 0017).
 3. Create the Key Vault with the permission model "Azure role-based access control" and public access from all
    networks. Give yourself the role **Key Vault Secrets Officer** on it.
 4. Create the Function App: hosting **Flex Consumption**, runtime **.NET 10 (isolated)**, the storage account from step
@@ -197,6 +198,22 @@ and `dropped: UnsupportedEvent` for the signed request.
 5. **Configuration changes.** Edit the app setting `SYNC_CONFIG_JSON` in the portal; the app restarts with it. Then run
    the [Checks](#checks). With the script or the workflow, change the file or the secret `SYNC_CONFIG_JSON` and
    deploy again: the template sets the app setting from it and replaces a value changed in the portal.
+
+## Switch storage to the managed identity
+
+The template deploys without storage keys (ADR 0017). An installation made by hand, or deployed before, has a
+connection string in `AzureWebJobsStorage`. It keeps working; to switch it, in the portal:
+
+1. Storage account, Access control (IAM): give the Function App's identity **Storage Blob Data Owner**, **Storage
+   Queue Data Contributor** and **Storage Table Data Contributor**; give yourself **Storage Queue Data Contributor** and
+   **Storage Blob Data Reader** for the poison queue replay.
+2. Function App, Settings, Deployment settings (Flex Consumption): set the authentication of the deployment storage to
+   the system-assigned identity.
+3. Function App, Environment variables: add `AzureWebJobsStorage__accountName` with the account name, then delete
+   `AzureWebJobsStorage` and `DEPLOYMENT_STORAGE_CONNECTION_STRING`. **Apply.** The app restarts.
+4. Run the [Checks](#checks) (`401`, then `202`) and look for errors in the log stream. If the roles are not effective
+   yet, the host fails to start for a few minutes; wait and check again.
+5. Storage account, Configuration: turn "Allow storage account key access" off, and rotate both keys.
 
 ## Rollback
 

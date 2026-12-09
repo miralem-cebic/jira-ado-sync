@@ -1,3 +1,4 @@
+using JiraAdoSync.Azure;
 using JiraAdoSync.Core.Delivery;
 using JiraAdoSync.Core.Ports;
 using JiraAdoSync.Core.Sync;
@@ -43,7 +44,7 @@ public class SyncHostRegistrationTests
     private static ServiceCollection Registered()
     {
         var services = new ServiceCollection();
-        SyncHostRegistration.Register(services, Config, Read, "UseDevelopmentStorage=true");
+        SyncHostRegistration.Register(services, Config, Read, StorageConnection.FromConnectionString("UseDevelopmentStorage=true"));
         return services;
     }
 
