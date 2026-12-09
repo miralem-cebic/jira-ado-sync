@@ -6,12 +6,16 @@ namespace JiraAdoSync.Azure;
 /// <summary>Maps a <see cref="SyncState"/> to its row in the <c>SyncItems</c> table (DESIGN.md, section 4).</summary>
 public static class SyncStateEntity
 {
+    private const string LeasedUntilColumn = "LeasedUntil";
     private const string TitleHash = "TitleHash";
     private const string DescriptionHash = "DescriptionHash";
     private const string StatusHash = "StatusHash";
 
     /// <summary>The row of a linked pair: the mapping id is the partition key, the Jira issue key the row key.</summary>
-    public static TableEntity ToEntity(string mappingId, SyncState state)
+    /// <param name="mappingId">The mapping id, the partition key.</param>
+    /// <param name="state">The state of the pair.</param>
+    /// <param name="leasedUntil">Until when a processor holds the pair to write its target (#26), or null.</param>
+    public static TableEntity ToEntity(string mappingId, SyncState state, DateTimeOffset? leasedUntil = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(mappingId);
         ArgumentNullException.ThrowIfNull(state);
@@ -23,6 +27,11 @@ public static class SyncStateEntity
             ["LastChangedAt"] = state.LastChangedAt,
             ["LastWriter"] = state.LastWriter == Side.Jira ? "jira" : "ado",
         };
+
+        if (leasedUntil is { } lease)
+        {
+            entity[LeasedUntilColumn] = lease;
+        }
 
         if (state.FieldHashes is { } fields)
         {
@@ -51,6 +60,13 @@ public static class SyncStateEntity
         {
             FieldHashes = FieldHashesOf(entity),
         };
+    }
+
+    /// <summary>Until when the row is leased by a processor (#26), or null.</summary>
+    public static DateTimeOffset? LeasedUntil(TableEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return entity.GetDateTimeOffset(LeasedUntilColumn);
     }
 
     /// <summary>The field hashes of a row, or null for a row saved before they existed or with one of them missing (#28).</summary>

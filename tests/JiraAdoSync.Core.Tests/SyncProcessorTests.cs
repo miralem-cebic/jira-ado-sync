@@ -42,7 +42,7 @@ public class SyncProcessorTests
         store.Seed("proj", Linked(T0));
         var jira = new FakeJiraClient();
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(jira, ado, store);
+        var processor = new SyncProcessor(jira, ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Jira, "PROJ-1", JiraEvent(title: "Changed")),
@@ -68,7 +68,7 @@ public class SyncProcessorTests
         store.Seed("proj", Linked(T0));
         var jira = new FakeJiraClient();
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(jira, ado, store);
+        var processor = new SyncProcessor(jira, ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Ado, "42", AdoEvent(title: "From ADO", state: "Closed")),
@@ -89,7 +89,7 @@ public class SyncProcessorTests
         var store = new InMemorySyncStateStore();
         store.Seed("proj", Linked(T0));
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
         var change = new SourceChange(Side.Jira, "PROJ-1", JiraEvent());
 
         var first = await processor.ProcessAsync(change, Mapping(), CancellationToken.None);
@@ -106,7 +106,7 @@ public class SyncProcessorTests
         var store = new InMemorySyncStateStore();
         store.Seed("proj", Linked(T0));
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Jira, "PROJ-1", JiraEvent(echo: true)),
@@ -123,7 +123,7 @@ public class SyncProcessorTests
         var store = new InMemorySyncStateStore();
         store.Seed("proj", Linked(T0.AddHours(1)));
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Jira, "PROJ-1", JiraEvent(at: T0)),
@@ -139,7 +139,7 @@ public class SyncProcessorTests
     {
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Jira, "PROJ-9", JiraEvent()),
@@ -155,7 +155,7 @@ public class SyncProcessorTests
     {
         var store = new InMemorySyncStateStore();
         store.Seed("proj", Linked(T0));
-        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient { FailWith = new HttpRequestException("503") }, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient { FailWith = new HttpRequestException("503") }, store, TimeProvider.System);
 
         // The queue retries a thrown exception. Nothing is saved, so the retry decides again from the old state.
         await Assert.ThrowsAsync<HttpRequestException>(() => processor.ProcessAsync(
@@ -174,7 +174,7 @@ public class SyncProcessorTests
         store.Seed("proj", Linked(T0));
         store.ConcurrentWriteBeforeNextSave = true;
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Jira, "PROJ-1", JiraEvent()),
@@ -182,8 +182,9 @@ public class SyncProcessorTests
             CancellationToken.None);
 
         Assert.Equal(new SyncOutcome.Conflict(), outcome);
-        // The target is written before the state is saved (DESIGN.md, section 5). The retry writes the same values.
-        Assert.Single(ado.Applied);
+        // The pair is leased before the target is written (#26): the lease fails, so nothing is written. The retry
+        // decides again from the state the other writer saved.
+        Assert.Empty(ado.Applied);
     }
 
     private static ProjectMapping CreatingMapping() => new()
@@ -209,7 +210,7 @@ public class SyncProcessorTests
     {
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient { NextId = "101" };
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
 
@@ -230,7 +231,7 @@ public class SyncProcessorTests
     {
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient();
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
         var second = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
@@ -245,7 +246,7 @@ public class SyncProcessorTests
         // An earlier attempt created the work item, but its save failed. The retry finds the work item by its tag.
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient { AlreadyCreated = "77" };
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
 
@@ -266,7 +267,7 @@ public class SyncProcessorTests
             NextId = "102",
             AfterCreate = () => store.Seed("proj", new SyncState("PROJ-1", "101", "hash-of-other", T0, Side.Jira)),
         };
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
 
@@ -281,7 +282,7 @@ public class SyncProcessorTests
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient { AlreadyCreated = "101" };
         store.ConcurrentWriteBeforeNextSave = true;
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
 
@@ -294,7 +295,7 @@ public class SyncProcessorTests
     {
         var store = new InMemorySyncStateStore();
         var ado = new FakeAdoClient { FailWith = new HttpRequestException("ADO unavailable") };
-        var processor = new SyncProcessor(new FakeJiraClient(), ado, store);
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None));
@@ -308,7 +309,7 @@ public class SyncProcessorTests
         // The service hook reports the new work item. Even when the identity is not recognised, the hash check stops it.
         var store = new InMemorySyncStateStore();
         var jira = new FakeJiraClient();
-        var processor = new SyncProcessor(jira, new FakeAdoClient { NextId = "101" }, store);
+        var processor = new SyncProcessor(jira, new FakeAdoClient { NextId = "101" }, store, TimeProvider.System);
         await processor.ProcessAsync(LabelledJiraChange(title: "New story"), CreatingMapping(), CancellationToken.None);
 
         var echo = await processor.ProcessAsync(
@@ -323,7 +324,7 @@ public class SyncProcessorTests
     [Fact]
     public async Task AdoEventOfTheNewWorkItemBeforeThePairIsStoredIsNotLinked()
     {
-        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient(), new InMemorySyncStateStore());
+        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient(), new InMemorySyncStateStore(), TimeProvider.System);
 
         var outcome = await processor.ProcessAsync(
             new SourceChange(Side.Ado, "101", new SyncEvent(Side.Ado, false, T0, "New story", "desc", "Active", null)),

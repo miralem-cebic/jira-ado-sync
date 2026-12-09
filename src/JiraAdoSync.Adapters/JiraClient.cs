@@ -13,20 +13,28 @@ namespace JiraAdoSync.Adapters;
 public sealed class JiraClient : IJiraClient
 {
     private readonly HttpClient _http;
+    private readonly JiraClientOptions _options;
 
     /// <param name="http">The configured client for the Jira site.</param>
-    public JiraClient(HttpClient http)
+    /// <param name="options">The sync's service account, whose own changes never count as newer.</param>
+    public JiraClient(HttpClient http, JiraClientOptions options)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
     }
 
     /// <inheritdoc />
-    public async Task ApplyAsync(string issueKey, CanonicalItem item, CancellationToken cancellationToken)
+    public async Task ApplyAsync(string issueKey, CanonicalItem item, DateTimeOffset changedAt, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(issueKey);
         ArgumentNullException.ThrowIfNull(item);
 
         var issuePath = "rest/api/3/issue/" + Uri.EscapeDataString(issueKey);
+
+        // One read gives the current status and the changelog. A field that someone else changed on the issue after the
+        // event is newer: it is not overwritten (#27). Its own event syncs it to Azure DevOps.
+        var issue = await GetAsync($"{issuePath}?fields=status&expand=changelog", cancellationToken).ConfigureAwait(false);
+        item = item.Without(JiraChangelog.FieldsChangedAfter(issue, changedAt, _options.ServiceAccountId));
 
         if (item.Title is not null || item.Description is not null)
         {
@@ -36,13 +44,18 @@ public sealed class JiraClient : IJiraClient
 
         if (item.JiraStatus is not null)
         {
-            await TransitionAsync(issueKey, issuePath, item.JiraStatus, cancellationToken).ConfigureAwait(false);
+            var current = JsonNode.Parse(issue)?["fields"]?["status"]?["name"]?.GetValue<string>();
+            await TransitionAsync(issueKey, issuePath, current, item.JiraStatus, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task TransitionAsync(string issueKey, string issuePath, string targetStatus, CancellationToken cancellationToken)
+    private async Task TransitionAsync(
+        string issueKey,
+        string issuePath,
+        string? current,
+        string targetStatus,
+        CancellationToken cancellationToken)
     {
-        var current = await CurrentStatusAsync(issuePath, cancellationToken).ConfigureAwait(false);
         if (string.Equals(current, targetStatus, StringComparison.Ordinal))
         {
             return;
@@ -59,12 +72,6 @@ public sealed class JiraClient : IJiraClient
             $"{issuePath}/transitions",
             JiraRequests.BuildTransition(transitionId),
             cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<string?> CurrentStatusAsync(string issuePath, CancellationToken cancellationToken)
-    {
-        var json = await GetAsync($"{issuePath}?fields=status", cancellationToken).ConfigureAwait(false);
-        return JsonNode.Parse(json)?["fields"]?["status"]?["name"]?.GetValue<string>();
     }
 
     private async Task<string> GetAsync(string path, CancellationToken cancellationToken)

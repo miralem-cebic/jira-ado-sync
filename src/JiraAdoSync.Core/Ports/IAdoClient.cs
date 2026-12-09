@@ -17,8 +17,17 @@ public interface IAdoClient
     /// <param name="workItemId">Azure DevOps work item id.</param>
     /// <param name="item">The field values to write. Null fields are left unchanged.</param>
     /// <param name="mapping">The mapping that translates the Jira status into the ADO state.</param>
+    /// <param name="changedAt">
+    /// When the change happened on the other side. A field that someone other than the sync changed on the work item
+    /// after this time is newer and is not overwritten (#27); its own event syncs it the other way.
+    /// </param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    Task ApplyAsync(string workItemId, CanonicalItem item, ProjectMapping mapping, CancellationToken cancellationToken);
+    Task ApplyAsync(
+        string workItemId,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        DateTimeOffset changedAt,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Finds a work item that the sync created for <paramref name="jiraKey"/> before: one with the tag

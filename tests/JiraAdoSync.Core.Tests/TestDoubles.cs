@@ -6,25 +6,28 @@ namespace JiraAdoSync.Core.Tests;
 
 internal sealed class FakeJiraClient : IJiraClient
 {
-    public List<(string IssueKey, CanonicalItem Item)> Applied { get; } = [];
+    public List<(string IssueKey, CanonicalItem Item, DateTimeOffset ChangedAt)> Applied { get; } = [];
 
     public Exception? FailWith { get; init; }
 
-    public Task ApplyAsync(string issueKey, CanonicalItem item, CancellationToken cancellationToken)
+    public Task ApplyAsync(string issueKey, CanonicalItem item, DateTimeOffset changedAt, CancellationToken cancellationToken)
     {
         if (FailWith is not null)
         {
             throw FailWith;
         }
 
-        Applied.Add((issueKey, item));
+        Applied.Add((issueKey, item, changedAt));
         return Task.CompletedTask;
     }
 }
 
 internal sealed class FakeAdoClient : IAdoClient
 {
-    public List<(string WorkItemId, CanonicalItem Item)> Applied { get; } = [];
+    public List<(string WorkItemId, CanonicalItem Item, DateTimeOffset ChangedAt)> Applied { get; } = [];
+
+    /// <summary>Runs inside a write, before it is recorded, e.g. to let another processor try the same pair (#26).</summary>
+    public Func<Task>? DuringApply { get; set; }
 
     public List<(string JiraKey, string WorkItemType, CanonicalItem Item)> Created { get; } = [];
 
@@ -67,28 +70,44 @@ internal sealed class FakeAdoClient : IAdoClient
         return Task.CompletedTask;
     }
 
-    public Task ApplyAsync(string workItemId, CanonicalItem item, ProjectMapping mapping, CancellationToken cancellationToken)
+    public async Task ApplyAsync(
+        string workItemId,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        DateTimeOffset changedAt,
+        CancellationToken cancellationToken)
     {
         if (FailWith is not null)
         {
             throw FailWith;
         }
 
-        Applied.Add((workItemId, item));
-        return Task.CompletedTask;
+        if (DuringApply is { } during)
+        {
+            await during().ConfigureAwait(false);
+        }
+
+        Applied.Add((workItemId, item, changedAt));
     }
 }
 
 /// <summary>Stores states per mapping with an ETag per row, the way Table Storage does.</summary>
 internal sealed class InMemorySyncStateStore : ISyncStateStore
 {
-    private readonly Dictionary<string, (SyncState State, int Version)> _rows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (SyncState State, int Version, DateTimeOffset? LeasedUntil)> _rows = new(StringComparer.Ordinal);
 
     /// <summary>When set, another writer saves the row between the read and the next write, so that write must fail.</summary>
     public bool ConcurrentWriteBeforeNextSave { get; set; }
 
     public void Seed(string mappingId, SyncState state) =>
-        _rows[Key(mappingId, state.JiraKey)] = (state, 1);
+        _rows[Key(mappingId, state.JiraKey)] = (state, 1, null);
+
+    /// <summary>Puts a lease on a row, as a processor that is writing the pair would.</summary>
+    public void LeaseUntil(string mappingId, string jiraKey, DateTimeOffset until)
+    {
+        var row = _rows[Key(mappingId, jiraKey)];
+        _rows[Key(mappingId, jiraKey)] = (row.State, row.Version + 1, until);
+    }
 
     public Task<StoredSyncState?> FindByJiraKeyAsync(string mappingId, string jiraKey, CancellationToken cancellationToken) =>
         Task.FromResult(Find(mappingId, jiraKey));
@@ -100,37 +119,57 @@ internal sealed class InMemorySyncStateStore : ISyncStateStore
             .Select(pair => pair.Value)
             .FirstOrDefault(row => row.State.AdoWorkItemId == adoWorkItemId);
 
-        return Task.FromResult(match.State is null ? null : new StoredSyncState(match.State, Etag(match.Version)));
+        return Task.FromResult(match.State is null
+            ? null
+            : new StoredSyncState(match.State, Etag(match.Version)) { LeasedUntil = match.LeasedUntil });
     }
 
     public Task<bool> TrySaveAsync(string mappingId, SyncState state, string? expectedETag, CancellationToken cancellationToken)
     {
         var key = Key(mappingId, state.JiraKey);
-        var current = _rows.TryGetValue(key, out var row) ? Etag(row.Version) : null;
-
-        if (ConcurrentWriteBeforeNextSave)
-        {
-            ConcurrentWriteBeforeNextSave = false;
-            _rows[key] = (row.State, row.Version + 1);
-            current = Etag(row.Version + 1);
-        }
-
-        if (!string.Equals(current, expectedETag, StringComparison.Ordinal))
+        if (!Matches(key, expectedETag, out var row))
         {
             return Task.FromResult(false);
         }
 
-        _rows[key] = (state, (row.Version) + 1);
+        _rows[key] = (state, row.Version + 1, null);
         return Task.FromResult(true);
+    }
+
+    public Task<string?> TryLeaseAsync(string mappingId, StoredSyncState stored, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        var key = Key(mappingId, stored.State.JiraKey);
+        if (!Matches(key, stored.ETag, out var row))
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        _rows[key] = (row.State, row.Version + 1, until);
+        return Task.FromResult<string?>(Etag(row.Version + 1));
     }
 
     public SyncState? Get(string mappingId, string jiraKey) =>
         _rows.TryGetValue(Key(mappingId, jiraKey), out var row) ? row.State : null;
 
-    private StoredSyncState? Find(string mappingId, string jiraKey) =>
+    public StoredSyncState? Find(string mappingId, string jiraKey) =>
         _rows.TryGetValue(Key(mappingId, jiraKey), out var row)
-            ? new StoredSyncState(row.State, Etag(row.Version))
+            ? new StoredSyncState(row.State, Etag(row.Version)) { LeasedUntil = row.LeasedUntil }
             : null;
+
+    private bool Matches(string key, string? expectedETag, out (SyncState State, int Version, DateTimeOffset? LeasedUntil) row)
+    {
+        var current = _rows.TryGetValue(key, out row) ? Etag(row.Version) : null;
+
+        if (ConcurrentWriteBeforeNextSave)
+        {
+            ConcurrentWriteBeforeNextSave = false;
+            _rows[key] = (row.State, row.Version + 1, row.LeasedUntil);
+            row = _rows[key];
+            current = Etag(row.Version);
+        }
+
+        return string.Equals(current, expectedETag, StringComparison.Ordinal);
+    }
 
     private static string Key(string mappingId, string jiraKey) => mappingId + "|" + jiraKey;
 
