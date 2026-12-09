@@ -70,6 +70,16 @@ public class SyncStateEntityTests
     }
 
     [Fact]
+    public void TheSeenTimesSurviveARoundTripThroughTheEntity()
+    {
+        var state = State with { JiraSeenAt = State.LastChangedAt.AddMinutes(2), AdoSeenAt = State.LastChangedAt.AddMinutes(3) };
+
+        Assert.Equal(state, SyncStateEntity.ToState(SyncStateEntity.ToEntity("proj", state)));
+        Assert.Null(SyncStateEntity.ToState(SyncStateEntity.ToEntity("proj", State)).JiraSeenAt);
+        Assert.Null(SyncStateEntity.ToState(SyncStateEntity.ToEntity("proj", State)).AdoSeenAt);
+    }
+
+    [Fact]
     public void LastWriterIsStoredByItsName()
     {
         var entity = SyncStateEntity.ToEntity("proj", State);

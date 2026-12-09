@@ -106,7 +106,7 @@ public class SyncEngineTests
             StateFrom(first, T0),
             Mapping());
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(5) }, decision);
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class SyncEngineTests
             StateFrom(fromJira, T0),
             Mapping());
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddSeconds(3) }, decision);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class SyncEngineTests
             StateFrom(first, T0),
             mapping);
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(1) }, decision);
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public class SyncEngineTests
             StateFrom(first, T0),
             mapping);
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), decision);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(1) }, decision);
     }
 
     [Fact]
@@ -451,5 +451,58 @@ public class SyncEngineTests
             Mapping(createInAdo: Creation));
 
         Assert.IsNotType<SyncDecision.Create>(decision);
+    }
+
+    [Fact]
+    public void ANewerEventThatMatchesTheLastSyncIsSeenForItsSide()
+    {
+        var synced = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(), state: null, Mapping()));
+
+        var decision = SyncEngine.Decide(JiraEvent(at: T0.AddMinutes(2)), StateFrom(synced, T0), Mapping());
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(2) }, decision);
+    }
+
+    [Fact]
+    public void AnEventThatIsNotNewerThanWhatTheSideHasSeenIsNotSeenAgain()
+    {
+        var synced = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(), state: null, Mapping()));
+        var state = StateFrom(synced, T0) with { JiraSeenAt = T0.AddMinutes(3) };
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), SyncEngine.Decide(JiraEvent(at: T0), state, Mapping()));
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), SyncEngine.Decide(JiraEvent(at: T0.AddMinutes(3)), state, Mapping()));
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), SyncEngine.Decide(JiraEvent(at: T0.AddMinutes(2)), state, Mapping()));
+    }
+
+    [Fact]
+    public void AnOlderEventOfASideIsStaleOnceANewerOneOfThatSideWasSeen()
+    {
+        var synced = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(), state: null, Mapping()));
+        var state = StateFrom(synced, T0) with { JiraSeenAt = T0.AddMinutes(3) };
+
+        var decision = SyncEngine.Decide(JiraEvent(title: "Reverted", at: T0.AddMinutes(2)), state, Mapping());
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.StaleEvent), decision);
+    }
+
+    [Fact]
+    public void WhatOneSideHasSeenDoesNotMakeAnEventOfTheOtherSideStale()
+    {
+        var synced = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(), state: null, Mapping()));
+        var state = StateFrom(synced, T0) with { JiraSeenAt = T0.AddMinutes(3) };
+
+        var decision = SyncEngine.Decide(AdoEvent(title: "From ADO", at: T0.AddMinutes(2)), state, Mapping());
+
+        Assert.Equal("From ADO", Assert.IsType<SyncDecision.Apply>(decision).Item.Title);
+    }
+
+    [Fact]
+    public void AnEchoIsNeverSeen()
+    {
+        var synced = Assert.IsType<SyncDecision.Apply>(SyncEngine.Decide(JiraEvent(), state: null, Mapping()));
+
+        var decision = SyncEngine.Decide(AdoEvent(echo: true, at: T0.AddMinutes(2)), StateFrom(synced, T0), Mapping());
+
+        Assert.Equal(new SyncDecision.Skip(SkipReason.EchoSuppressed), decision);
     }
 }

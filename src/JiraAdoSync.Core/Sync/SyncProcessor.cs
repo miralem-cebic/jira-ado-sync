@@ -124,7 +124,9 @@ public sealed class SyncProcessor
         var decision = SyncEngine.Decide(change.Event, stored?.State, mapping);
         if (decision is SyncDecision.Skip skip)
         {
-            return new SyncOutcome.Skipped(skip.Reason);
+            return skip.SeenAt is { } seenAt && stored is not null
+                ? await SaveSeenAsync(mapping.Id, stored, change.Source, seenAt, cancellationToken).ConfigureAwait(false)
+                : new SyncOutcome.Skipped(skip.Reason);
         }
 
         if (decision is SyncDecision.Create create)
@@ -165,19 +167,40 @@ public sealed class SyncProcessor
             await _jira.ApplyAsync(state.JiraKey, apply.Item, change.Event.ChangedAt, cancellationToken).ConfigureAwait(false);
         }
 
-        var updated = new SyncState(
-            state.JiraKey,
-            state.AdoWorkItemId,
-            apply.Hash,
-            change.Event.ChangedAt,
-            change.Source)
+        // The seen times stay (#77): a write from one side says nothing about what the other side showed.
+        var updated = state with
         {
+            LastSyncedHash = apply.Hash,
+            LastChangedAt = change.Event.ChangedAt,
+            LastWriter = change.Source,
             FieldHashes = apply.FieldHashes,
             LastJiraStatus = apply.LastJiraStatus,
         };
 
         var saved = await _store.TrySaveAsync(mapping.Id, updated, leaseETag, cancellationToken).ConfigureAwait(false);
         return saved ? new SyncOutcome.Written() : new SyncOutcome.Conflict();
+    }
+
+    /// <summary>
+    /// Stores <paramref name="seenAt"/> as the seen time of <paramref name="side"/> for an event that matched the stored
+    /// state (#77), so that an older event of that side is stale. Nothing is written to the target. A lease on the pair
+    /// stays: a processor that is still writing the target relies on it (ADR 0016), and one left by a failed write must not
+    /// hold the time back, or the retry of that older write would go through once the lease runs out.
+    /// </summary>
+    private async Task<SyncOutcome> SaveSeenAsync(
+        string mappingId,
+        StoredSyncState stored,
+        Side side,
+        DateTimeOffset seenAt,
+        CancellationToken cancellationToken)
+    {
+        var seen = stored.State.WithSeenAt(side, seenAt);
+        var saved = stored.LeasedUntil is { } lease
+            ? await _store.TryLeaseAsync(mappingId, stored with { State = seen }, lease, cancellationToken)
+                .ConfigureAwait(false) is not null
+            : await _store.TrySaveAsync(mappingId, seen, stored.ETag, cancellationToken).ConfigureAwait(false);
+
+        return saved ? new SyncOutcome.Skipped(SkipReason.NoChange) : new SyncOutcome.Conflict();
     }
 
     /// <summary>

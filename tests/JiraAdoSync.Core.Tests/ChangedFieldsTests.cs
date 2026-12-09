@@ -80,7 +80,7 @@ public class ChangedFieldsTests
 
         var echo = SyncEngine.Decide(Jira(title: "Renamed"), saved, Mapping);
 
-        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange), echo);
+        Assert.Equal(new SyncDecision.Skip(SkipReason.NoChange) { SeenAt = T0.AddMinutes(2) }, echo);
     }
 
     [Fact]

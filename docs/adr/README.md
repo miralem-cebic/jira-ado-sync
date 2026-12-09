@@ -27,3 +27,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0016](0016-lease-pairs-and-keep-newer-target-changes.md) | Lease a pair while it is written, and keep newer changes on the target | Accepted |
 | [0017](0017-identity-based-storage-connection.md) | Identity-based storage connection | Accepted |
 | [0018](0018-keep-a-parked-jira-issue-parked.md) | Keep a parked Jira issue parked | Accepted |
+| [0019](0019-remember-the-newest-event-of-each-side.md) | Remember the newest event of each side | Accepted |
