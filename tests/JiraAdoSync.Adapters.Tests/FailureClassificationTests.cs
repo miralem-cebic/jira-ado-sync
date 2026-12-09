@@ -27,13 +27,13 @@ public class FailureClassificationTests
     {
         var stub = new StubHttpHandler();
         var http = new HttpClient(stub) { BaseAddress = new Uri("https://dev.azure.com/org/") };
-        return (new AdoClient(http, new AdoClientOptions(new Uri("https://example.atlassian.net/"))), stub);
+        return (new AdoClient(http, new AdoClientOptions(new Uri("https://example.atlassian.net/"), "svc-ado")), stub);
     }
 
     private static (JiraClient Client, StubHttpHandler Stub) Jira()
     {
         var stub = new StubHttpHandler();
-        return (new JiraClient(new HttpClient(stub) { BaseAddress = new Uri("https://example.atlassian.net/") }), stub);
+        return (new JiraClient(new HttpClient(stub) { BaseAddress = new Uri("https://example.atlassian.net/") }, new JiraClientOptions("svc")), stub);
     }
 
     [Theory]
@@ -45,7 +45,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(status));
 
         var error = await Assert.ThrowsAsync<TargetRejectedException>(() =>
-            client.ApplyAsync("42", Title, Mapping, CancellationToken.None));
+            client.ApplyAsync("42", Title, Mapping, DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.Equal(TargetFailure.Gone, error.Failure);
     }
@@ -61,7 +61,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(status));
 
         var error = await Assert.ThrowsAsync<TargetRejectedException>(() =>
-            client.ApplyAsync("42", Title, Mapping, CancellationToken.None));
+            client.ApplyAsync("42", Title, Mapping, DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.Equal(TargetFailure.Rejected, error.Failure);
         Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), error.Message, StringComparison.Ordinal);
@@ -92,7 +92,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(status));
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.ApplyAsync("42", Title, Mapping, CancellationToken.None));
+            client.ApplyAsync("42", Title, Mapping, DateTimeOffset.UnixEpoch, CancellationToken.None));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(HttpStatusCode.NotFound));
 
         var error = await Assert.ThrowsAsync<TargetRejectedException>(() =>
-            client.ApplyAsync("PROJ-1", Title, CancellationToken.None));
+            client.ApplyAsync("PROJ-1", Title, DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.Equal(TargetFailure.Gone, error.Failure);
     }
@@ -114,7 +114,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(HttpStatusCode.Unauthorized));
 
         var error = await Assert.ThrowsAsync<TargetRejectedException>(() =>
-            client.ApplyAsync("PROJ-1", Title, CancellationToken.None));
+            client.ApplyAsync("PROJ-1", Title, DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.Equal(TargetFailure.Rejected, error.Failure);
     }
@@ -127,7 +127,7 @@ public class FailureClassificationTests
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"transitions\":[]}"));
 
         var error = await Assert.ThrowsAsync<TargetRejectedException>(() =>
-            client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), CancellationToken.None));
+            client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.Equal(TargetFailure.Rejected, error.Failure);
     }

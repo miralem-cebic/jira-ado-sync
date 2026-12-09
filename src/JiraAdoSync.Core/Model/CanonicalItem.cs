@@ -31,5 +31,13 @@ public sealed record CanonicalItem(
     public FieldHashes FieldHashes() =>
         new(HashOf(Title ?? string.Empty), HashOf(Description ?? string.Empty), HashOf(JiraStatus ?? string.Empty));
 
+    /// <summary>This item with <paramref name="fields"/> set to null, which leaves them unchanged on the target (#27).</summary>
+    public CanonicalItem Without(SyncedFields fields) => this with
+    {
+        Title = fields.HasFlag(SyncedFields.Title) ? null : Title,
+        Description = fields.HasFlag(SyncedFields.Description) ? null : Description,
+        JiraStatus = fields.HasFlag(SyncedFields.Status) ? null : JiraStatus,
+    };
+
     private static string HashOf(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }

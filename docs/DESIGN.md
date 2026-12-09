@@ -78,6 +78,7 @@ Table `SyncItems`, one row per linked pair:
 | `LastWriter` | `jira` or `ado`, the side that last wrote |
 | `LastSyncedHash` | Hash of the synced field set at last sync (see loop prevention) |
 | `TitleHash`, `DescriptionHash`, `StatusHash` | Hash of each synced field at last sync; only the fields whose hash changed are written |
+| `LeasedUntil` | Set while a processor writes the pair's target (ADR 0016); a second processor waits for its retry |
 
 All four columns are required when a row is read. The three field hashes are optional: a row saved before they existed
 writes every field once and stores them then. Saves check the ETag, so a concurrent write is a conflict and is retried.
@@ -111,7 +112,7 @@ Webhooks can be delivered more than once, so processing is idempotent by design.
 
 ## 7. Conflict policy
 
-- **v1 `lastWriteWins`:** the change with the newer timestamp wins. Jira uses `updated`, ADO uses `ChangedDate`. Clock skew is handled by comparing against the last synced value, not wall-clock time.
+- **v1 `lastWriteWins`:** the change with the newer timestamp wins. Jira uses `updated`, ADO uses `ChangedDate`. Clock skew is handled by comparing against the last synced value, not wall-clock time. Two more guards keep an older change from overwriting a newer one (ADR 0016): only one processor writes a pair at a time (a lease on its row), and a client leaves out a synced field that someone else changed on the target after the event, by the target's changelog or updates; the target's own event then carries that newer value to the source.
 - **Planned `sourceOfTruthPerField`:** a field is owned by one side (e.g. status from ADO, description from Jira).
 - **Planned `flagForReview`:** if both sides changed since last sync, add a comment on both items and skip the write.
 

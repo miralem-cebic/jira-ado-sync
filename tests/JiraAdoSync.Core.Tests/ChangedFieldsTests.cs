@@ -89,7 +89,7 @@ public class ChangedFieldsTests
         var store = new InMemorySyncStateStore();
         store.Seed(Mapping.Id, State());
         var jira = new FakeJiraClient();
-        var processor = new SyncProcessor(jira, new FakeAdoClient(), store);
+        var processor = new SyncProcessor(jira, new FakeAdoClient(), store, TimeProvider.System);
 
         await processor.ProcessAsync(new SourceChange(Side.Ado, "42", Ado(title: "Renamed")), Mapping, CancellationToken.None);
 
@@ -111,7 +111,7 @@ public class ChangedFieldsTests
             CreateInAdo = new AdoCreation("sync-ado", new Dictionary<string, string> { ["Story"] = "User Story" }),
         };
         var store = new InMemorySyncStateStore();
-        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient(), store);
+        var processor = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient(), store, TimeProvider.System);
         var labelled = Jira() with { Labels = ["sync-ado"], IssueType = "Story" };
 
         await processor.ProcessAsync(new SourceChange(Side.Jira, "PROJ-1", labelled), mapping, CancellationToken.None);

@@ -12,7 +12,7 @@ public class AdoClientTests
     {
         var stub = new StubHttpHandler();
         var http = new HttpClient(stub) { BaseAddress = new Uri("https://dev.example.test/") };
-        return (new AdoClient(http, new AdoClientOptions(new Uri("https://jira.example.test"))), stub);
+        return (new AdoClient(http, new AdoClientOptions(new Uri("https://jira.example.test"), "svc-ado")), stub);
     }
 
     private static ProjectMapping Mapping(string adoProject = "Project") => new()
@@ -35,7 +35,7 @@ public class AdoClientTests
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"id\":42,\"rev\":7}"));
         stub.Enqueue(Reply(HttpStatusCode.OK, "{}"));
 
-        await client.ApplyAsync("42", new CanonicalItem("Title", null, "In Progress", null), Mapping(), CancellationToken.None);
+        await client.ApplyAsync("42", new CanonicalItem("Title", null, "In Progress", null), Mapping(), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Equal(2, stub.Requests.Count);
         var read = stub.Requests[0];
@@ -63,7 +63,7 @@ public class AdoClientTests
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"id\":42,\"rev\":1}"));
         stub.Enqueue(Reply(HttpStatusCode.OK, "{}"));
 
-        await client.ApplyAsync("42", new CanonicalItem("Title", null, null, null), Mapping("My Project"), CancellationToken.None);
+        await client.ApplyAsync("42", new CanonicalItem("Title", null, null, null), Mapping("My Project"), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Equal("/My%20Project/_apis/wit/workitems/42?api-version=7.1", stub.Requests[0].PathAndQuery);
     }
@@ -73,7 +73,7 @@ public class AdoClientTests
     {
         var (client, stub) = Create();
 
-        await client.ApplyAsync("42", new CanonicalItem(null, null, null, null), Mapping(), CancellationToken.None);
+        await client.ApplyAsync("42", new CanonicalItem(null, null, null, null), Mapping(), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Empty(stub.Requests);
     }
@@ -86,7 +86,7 @@ public class AdoClientTests
         stub.Enqueue(Reply(HttpStatusCode.Conflict));
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.ApplyAsync("42", new CanonicalItem("Title", null, null, null), Mapping(), CancellationToken.None));
+            client.ApplyAsync("42", new CanonicalItem("Title", null, null, null), Mapping(), DateTimeOffset.UnixEpoch, CancellationToken.None));
     }
 
     [Fact]

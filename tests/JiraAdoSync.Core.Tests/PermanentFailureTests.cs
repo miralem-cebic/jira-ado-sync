@@ -38,7 +38,7 @@ public class PermanentFailureTests
 
         var state = new InMemorySyncStateStore();
         state.Seed("proj", new SyncState("PROJ-1", "42", "hash-before", DateTimeOffset.UnixEpoch, Side.Ado));
-        var sync = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient { FailWith = failure }, state);
+        var sync = new SyncProcessor(new FakeJiraClient(), new FakeAdoClient { FailWith = failure }, state, TimeProvider.System);
         var parking = new FakeDeliveryParking { FailParking = parkingFails };
         var processor = new DeliveryProcessor(store, sync, new SyncIdentities("svc", "svc-ado"), [Mapping], parking);
         return (processor, message, parking);

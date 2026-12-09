@@ -17,15 +17,24 @@ public sealed class SyncProcessor
     private readonly IJiraClient _jira;
     private readonly IAdoClient _ado;
     private readonly ISyncStateStore _store;
+    private readonly TimeProvider _time;
+
+    /// <summary>
+    /// How long a processor holds a pair while it writes the target (#26). Longer than the slowest write with the retries of
+    /// ADR 0005; a lease left by a crash blocks at most this long.
+    /// </summary>
+    public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
 
     /// <param name="jira">Writes to Jira.</param>
     /// <param name="ado">Writes to Azure DevOps.</param>
     /// <param name="store">Stores the linked pairs.</param>
-    public SyncProcessor(IJiraClient jira, IAdoClient ado, ISyncStateStore store)
+    /// <param name="time">The clock of the lease on a pair (#26).</param>
+    public SyncProcessor(IJiraClient jira, IAdoClient ado, ISyncStateStore store, TimeProvider time)
     {
         _jira = jira ?? throw new ArgumentNullException(nameof(jira));
         _ado = ado ?? throw new ArgumentNullException(nameof(ado));
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _time = time ?? throw new ArgumentNullException(nameof(time));
     }
 
     /// <summary>Processes one change. Safe to call again for the same change: a repeat is skipped as <see cref="SkipReason.NoChange"/>.</summary>
@@ -61,13 +70,28 @@ public sealed class SyncProcessor
         var apply = (SyncDecision.Apply)decision;
         var state = stored.State;
 
+        // Only one processor writes the target of a pair at a time (#26). One that finds a live lease writes nothing and
+        // is retried; it then decides again from the state the other one saved. The lease runs out after a crash.
+        var now = _time.GetUtcNow();
+        if (stored.LeasedUntil > now)
+        {
+            return new SyncOutcome.Conflict();
+        }
+
+        var leaseETag = await _store.TryLeaseAsync(mapping.Id, stored, now + LeaseDuration, cancellationToken).ConfigureAwait(false);
+        if (leaseETag is null)
+        {
+            return new SyncOutcome.Conflict();
+        }
+
         if (change.Source == Side.Jira)
         {
-            await _ado.ApplyAsync(state.AdoWorkItemId, apply.Item, mapping, cancellationToken).ConfigureAwait(false);
+            await _ado.ApplyAsync(state.AdoWorkItemId, apply.Item, mapping, change.Event.ChangedAt, cancellationToken)
+                .ConfigureAwait(false);
         }
         else
         {
-            await _jira.ApplyAsync(state.JiraKey, apply.Item, cancellationToken).ConfigureAwait(false);
+            await _jira.ApplyAsync(state.JiraKey, apply.Item, change.Event.ChangedAt, cancellationToken).ConfigureAwait(false);
         }
 
         var updated = new SyncState(
@@ -80,7 +104,7 @@ public sealed class SyncProcessor
             FieldHashes = apply.FieldHashes,
         };
 
-        var saved = await _store.TrySaveAsync(mapping.Id, updated, stored.ETag, cancellationToken).ConfigureAwait(false);
+        var saved = await _store.TrySaveAsync(mapping.Id, updated, leaseETag, cancellationToken).ConfigureAwait(false);
         return saved ? new SyncOutcome.Written() : new SyncOutcome.Conflict();
     }
 
@@ -107,7 +131,7 @@ public sealed class SyncProcessor
         else
         {
             workItemId = adopted;
-            await _ado.ApplyAsync(workItemId, create.Item, mapping, cancellationToken).ConfigureAwait(false);
+            await _ado.ApplyAsync(workItemId, create.Item, mapping, change.Event.ChangedAt, cancellationToken).ConfigureAwait(false);
         }
 
         var pair = new SyncState(jiraKey, workItemId, create.Hash, change.Event.ChangedAt, Side.Jira)
