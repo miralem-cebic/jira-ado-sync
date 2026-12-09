@@ -16,9 +16,7 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
         var response = await _table.GetEntityIfExistsAsync<TableEntity>(mappingId, jiraKey, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        return response.HasValue
-            ? new StoredSyncState(SyncStateEntity.ToState(response.Value!), response.Value!.ETag.ToString())
-            : null;
+        return response.HasValue ? Stored(response.Value!) : null;
     }
 
     /// <inheritdoc />
@@ -35,12 +33,30 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
                 return null;
             }
 
-            var entity = rows.Current;
-            return new StoredSyncState(SyncStateEntity.ToState(entity), entity.ETag.ToString());
+            return Stored(rows.Current);
         }
         finally
         {
             await rows.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> TryLeaseAsync(string mappingId, StoredSyncState stored, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        var entity = SyncStateEntity.ToEntity(mappingId, stored.State, leasedUntil: until);
+
+        try
+        {
+            var response = await _table.UpdateEntityAsync(entity, new ETag(stored.ETag), TableUpdateMode.Replace, cancellationToken)
+                .ConfigureAwait(false);
+            return response.Headers.ETag?.ToString();
+        }
+        catch (RequestFailedException ex) when (ex.Status is 404 or 409 or 412)
+        {
+            // Another writer changed or leased the row first.
+            return null;
         }
     }
 
@@ -69,4 +85,7 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
             return false;
         }
     }
+
+    private static StoredSyncState Stored(TableEntity entity) =>
+        new(SyncStateEntity.ToState(entity), entity.ETag.ToString()) { LeasedUntil = SyncStateEntity.LeasedUntil(entity) };
 }

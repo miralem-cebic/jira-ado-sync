@@ -24,3 +24,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0013](0013-create-ado-work-items-for-labelled-jira-issues.md) | Create the ADO work item for labelled Jira issues | Accepted |
 | [0014](0014-configuration-from-an-app-setting.md) | Configuration from an app setting | Accepted |
 | [0015](0015-classify-permanent-target-failures.md) | Classify permanent failures of a write | Accepted |
+| [0016](0016-lease-pairs-and-keep-newer-target-changes.md) | Lease a pair while it is written, and keep newer changes on the target | Accepted |

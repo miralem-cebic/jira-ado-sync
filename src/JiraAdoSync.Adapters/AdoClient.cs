@@ -29,7 +29,12 @@ public sealed class AdoClient : IAdoClient
     }
 
     /// <inheritdoc />
-    public async Task ApplyAsync(string workItemId, CanonicalItem item, ProjectMapping mapping, CancellationToken cancellationToken)
+    public async Task ApplyAsync(
+        string workItemId,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        DateTimeOffset changedAt,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(workItemId);
         ArgumentNullException.ThrowIfNull(item);
@@ -43,7 +48,21 @@ public sealed class AdoClient : IAdoClient
         var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workitems/{Uri.EscapeDataString(workItemId)}"
             + $"?api-version={ApiVersion}";
 
-        var revision = await ReadRevisionAsync(path, cancellationToken).ConfigureAwait(false);
+        var (revision, lastChanged) = await ReadRevisionAsync(path, cancellationToken).ConfigureAwait(false);
+
+        // A field that someone else changed on the work item after the event is newer: it is not overwritten (#27). Its
+        // own event syncs it to Jira. The updates are read only when the work item changed after the event at all.
+        if (lastChanged > changedAt)
+        {
+            var newer = await FieldsChangedAfterAsync(mapping, workItemId, revision, changedAt, cancellationToken)
+                .ConfigureAwait(false);
+            item = item.Without(newer);
+            if (item.Title is null && item.Description is null && item.JiraStatus is null)
+            {
+                return;
+            }
+        }
+
         var patch = AdoPatchBuilder.Build(revision, item, mapping);
 
         using var request = new HttpRequestMessage(HttpMethod.Patch, path)
@@ -127,13 +146,42 @@ public sealed class AdoClient : IAdoClient
         TargetResponse.EnsureSuccess(response, "Azure DevOps DELETE work item", itemEndpoint: true);
     }
 
-    private async Task<int> ReadRevisionAsync(string path, CancellationToken cancellationToken)
+    /// <summary>The revision of the work item and the time of its last change, if the response has one.</summary>
+    private async Task<(int Revision, DateTimeOffset? LastChanged)> ReadRevisionAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
         TargetResponse.EnsureSuccess(response, "Azure DevOps GET work item", itemEndpoint: true);
 
-        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        return JsonNode.Parse(json)?["rev"]?.GetValue<int>()
+        var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        var revision = json?["rev"]?.GetValue<int>()
             ?? throw new InvalidOperationException("The work item response contains no revision.");
+        var changedDate = json?["fields"]?["System.ChangedDate"] is JsonValue value && value.TryGetValue<string>(out var text)
+            && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+                ? parsed
+                : (DateTimeOffset?)null;
+        return (revision, changedDate);
+    }
+
+    /// <summary>
+    /// The synced fields that an identity other than the sync's changed after <paramref name="changedAt"/>, from the last
+    /// updates of the work item (#27). Fifty updates reach back far enough for any change that is still in the queue.
+    /// </summary>
+    private async Task<SyncedFields> FieldsChangedAfterAsync(
+        ProjectMapping mapping,
+        string workItemId,
+        int revision,
+        DateTimeOffset changedAt,
+        CancellationToken cancellationToken)
+    {
+        const int Window = 50;
+        var skip = Math.Max(0, revision - Window).ToString(CultureInfo.InvariantCulture);
+        var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workItems/{Uri.EscapeDataString(workItemId)}/updates"
+            + $"?$top={Window}&$skip={skip}&api-version={ApiVersion}";
+
+        using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
+        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work item updates", itemEndpoint: true);
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return AdoUpdates.FieldsChangedAfter(json, changedAt, _options.ServiceIdentity);
     }
 }

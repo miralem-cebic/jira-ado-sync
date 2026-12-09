@@ -14,18 +14,21 @@ public class JiraClientTests
     {
         var stub = new StubHttpHandler();
         var http = new HttpClient(stub) { BaseAddress = new Uri("https://jira.example.test/") };
-        return (new JiraClient(http), stub);
+        return (new JiraClient(http, new JiraClientOptions("svc")), stub);
     }
 
     [Fact]
     public async Task TitleAndDescriptionAreWrittenWithOnePut()
     {
         var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"fields\":{\"status\":{\"name\":\"To Do\"}}}"));
         stub.Enqueue(Reply(HttpStatusCode.NoContent));
 
-        await client.ApplyAsync("PROJ-1", new CanonicalItem("New title", "New description", null, null), CancellationToken.None);
+        await client.ApplyAsync("PROJ-1", new CanonicalItem("New title", "New description", null, null), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
-        var request = Assert.Single(stub.Requests);
+        // The read before the write gives the changelog (#27); then one PUT carries both fields.
+        Assert.Equal(2, stub.Requests.Count);
+        var request = stub.Requests[1];
         Assert.Equal(HttpMethod.Put, request.Method);
         Assert.Equal("/rest/api/3/issue/PROJ-1", request.PathAndQuery);
         var fields = JsonNode.Parse(request.Body!)!["fields"]!;
@@ -41,10 +44,10 @@ public class JiraClientTests
         stub.Enqueue(Reply(HttpStatusCode.OK, Transitions));
         stub.Enqueue(Reply(HttpStatusCode.NoContent));
 
-        await client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), CancellationToken.None);
+        await client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Equal(3, stub.Requests.Count);
-        Assert.Equal("/rest/api/3/issue/PROJ-1?fields=status", stub.Requests[0].PathAndQuery);
+        Assert.Equal("/rest/api/3/issue/PROJ-1?fields=status&expand=changelog", stub.Requests[0].PathAndQuery);
         Assert.Equal("/rest/api/3/issue/PROJ-1/transitions", stub.Requests[1].PathAndQuery);
         var post = stub.Requests[2];
         Assert.Equal(HttpMethod.Post, post.Method);
@@ -58,7 +61,7 @@ public class JiraClientTests
         var (client, stub) = Create();
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"fields\":{\"status\":{\"name\":\"Done\"}}}"));
 
-        await client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), CancellationToken.None);
+        await client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Single(stub.Requests);
     }
@@ -71,7 +74,7 @@ public class JiraClientTests
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"transitions\":[]}"));
 
         await Assert.ThrowsAsync<JiraAdoSync.Core.Ports.TargetRejectedException>(() =>
-            client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), CancellationToken.None));
+            client.ApplyAsync("PROJ-1", new CanonicalItem(null, null, "Done", null), DateTimeOffset.UnixEpoch, CancellationToken.None));
 
         Assert.DoesNotContain(stub.Requests, request => request.Method == HttpMethod.Post);
     }
@@ -83,6 +86,6 @@ public class JiraClientTests
         stub.Enqueue(Reply(HttpStatusCode.InternalServerError));
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.ApplyAsync("PROJ-1", new CanonicalItem("Title", null, null, null), CancellationToken.None));
+            client.ApplyAsync("PROJ-1", new CanonicalItem("Title", null, null, null), DateTimeOffset.UnixEpoch, CancellationToken.None));
     }
 }

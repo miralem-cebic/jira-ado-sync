@@ -50,6 +50,17 @@ public class SyncStateEntityTests
     }
 
     [Fact]
+    public void ALeaseIsStoredAndReadBack()
+    {
+        var until = new DateTimeOffset(2026, 1, 1, 10, 5, 0, TimeSpan.Zero);
+
+        var entity = SyncStateEntity.ToEntity("proj", State, leasedUntil: until);
+
+        Assert.Equal(until, SyncStateEntity.LeasedUntil(entity));
+        Assert.Null(SyncStateEntity.LeasedUntil(SyncStateEntity.ToEntity("proj", State)));
+    }
+
+    [Fact]
     public void LastWriterIsStoredByItsName()
     {
         var entity = SyncStateEntity.ToEntity("proj", State);

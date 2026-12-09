@@ -5,7 +5,11 @@ namespace JiraAdoSync.Core.Ports;
 /// <summary>A stored state together with the ETag of its row, which is passed back when the row is saved.</summary>
 /// <param name="State">The stored state of the pair.</param>
 /// <param name="ETag">The row's ETag at the time it was read.</param>
-public sealed record StoredSyncState(SyncState State, string ETag);
+public sealed record StoredSyncState(SyncState State, string ETag)
+{
+    /// <summary>Until when a processor holds the pair to write its target, or null (#26).</summary>
+    public DateTimeOffset? LeasedUntil { get; init; }
+}
 
 /// <summary>
 /// Stores the linked pairs. The host implements it with Azure Table Storage (DESIGN.md, section 4): the partition key
@@ -25,4 +29,11 @@ public interface ISyncStateStore
     /// Returns false when the row changed first.
     /// </summary>
     Task<bool> TrySaveAsync(string mappingId, SyncState state, string? expectedETag, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Leases the pair until <paramref name="until"/> before its target is written (#26): the row is saved unchanged with
+    /// the lease, only when it still has the ETag of <paramref name="stored"/>. Returns the new ETag, or null when the
+    /// row changed first. A save with that ETag ends the lease.
+    /// </summary>
+    Task<string?> TryLeaseAsync(string mappingId, StoredSyncState stored, DateTimeOffset until, CancellationToken cancellationToken);
 }
