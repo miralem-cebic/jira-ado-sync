@@ -7,6 +7,7 @@ namespace JiraAdoSync.Azure;
 public static class SyncStateEntity
 {
     private const string LeasedUntilColumn = "LeasedUntil";
+    private const string LastJiraStatusColumn = "LastJiraStatus";
     private const string TitleHash = "TitleHash";
     private const string DescriptionHash = "DescriptionHash";
     private const string StatusHash = "StatusHash";
@@ -27,6 +28,11 @@ public static class SyncStateEntity
             ["LastChangedAt"] = state.LastChangedAt,
             ["LastWriter"] = state.LastWriter == Side.Jira ? "jira" : "ado",
         };
+
+        if (state.LastJiraStatus is { } lastJiraStatus)
+        {
+            entity[LastJiraStatusColumn] = lastJiraStatus;
+        }
 
         if (leasedUntil is { } lease)
         {
@@ -59,6 +65,7 @@ public static class SyncStateEntity
             Required(entity, "LastWriter") == "jira" ? Side.Jira : Side.Ado)
         {
             FieldHashes = FieldHashesOf(entity),
+            LastJiraStatus = entity.GetString(LastJiraStatusColumn),
         };
     }
 

@@ -45,7 +45,11 @@ public abstract record SyncDecision
     /// <param name="Item">The field values to write to the target. A null field is left unchanged.</param>
     /// <param name="Hash">Hash of the whole item, to store as the last synced hash once the write succeeded.</param>
     /// <param name="FieldHashes">The hash of each field of the whole item, stored with <paramref name="Hash"/>.</param>
-    public sealed record Apply(CanonicalItem Item, string Hash, FieldHashes FieldHashes) : SyncDecision;
+    public sealed record Apply(CanonicalItem Item, string Hash, FieldHashes FieldHashes) : SyncDecision
+    {
+        /// <summary>The Jira status of the pair after this sync, to store with it (#36).</summary>
+        public string? LastJiraStatus { get; init; }
+    }
 
     /// <summary>
     /// The Jira issue has no pair and asks for one: the ADO work item must be created with <see cref="Item"/>
@@ -54,5 +58,9 @@ public abstract record SyncDecision
     /// <param name="Item">The field values of the new work item.</param>
     /// <param name="Hash">Hash of <paramref name="Item"/>.</param>
     /// <param name="WorkItemType">The ADO work item type, from the issue type of the Jira issue.</param>
-    public sealed record Create(CanonicalItem Item, string Hash, string WorkItemType) : SyncDecision;
+    public sealed record Create(CanonicalItem Item, string Hash, string WorkItemType) : SyncDecision
+    {
+        /// <summary>The Jira status of the new pair, to store with it (#36).</summary>
+        public string? LastJiraStatus { get; init; }
+    }
 }

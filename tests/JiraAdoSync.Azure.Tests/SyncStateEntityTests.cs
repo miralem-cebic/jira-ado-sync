@@ -61,6 +61,15 @@ public class SyncStateEntityTests
     }
 
     [Fact]
+    public void TheLastJiraStatusSurvivesARoundTripThroughTheEntity()
+    {
+        var state = State with { LastJiraStatus = "On Hold" };
+
+        Assert.Equal(state, SyncStateEntity.ToState(SyncStateEntity.ToEntity("proj", state)));
+        Assert.Null(SyncStateEntity.ToState(SyncStateEntity.ToEntity("proj", State)).LastJiraStatus);
+    }
+
+    [Fact]
     public void LastWriterIsStoredByItsName()
     {
         var entity = SyncStateEntity.ToEntity("proj", State);

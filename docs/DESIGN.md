@@ -78,6 +78,7 @@ Table `SyncItems`, one row per linked pair:
 | `LastWriter` | `jira` or `ado`, the side that last wrote |
 | `LastSyncedHash` | Hash of the synced field set at last sync (see loop prevention) |
 | `TitleHash`, `DescriptionHash`, `StatusHash` | Hash of each synced field at last sync; only the fields whose hash changed are written |
+| `LastJiraStatus` | The Jira status the pair was last synced with; while it is in `ignoreJiraStates`, ADO events carry no status (ADR 0018) |
 | `LeasedUntil` | Set while a processor writes the pair's target (ADR 0016); a second processor waits for its retry |
 
 All four columns are required when a row is read. The three field hashes are optional: a row saved before they existed

@@ -16,4 +16,7 @@ public sealed record SyncState(
     /// them every field is written once (#28).
     /// </summary>
     public FieldHashes? FieldHashes { get; init; }
+
+    /// <summary>The Jira status the pair was last synced with, or null for a pair stored before it was kept (#36).</summary>
+    public string? LastJiraStatus { get; init; }
 }
