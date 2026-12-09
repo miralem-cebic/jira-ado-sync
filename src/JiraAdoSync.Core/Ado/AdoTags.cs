@@ -10,4 +10,15 @@ public static class AdoTags
         ArgumentException.ThrowIfNullOrEmpty(jiraKey);
         return "jira:" + jiraKey;
     }
+
+    /// <summary>
+    /// True when <paramref name="tags"/>, the value of System.Tags ("a; b; c"), carries exactly <paramref name="tag"/>.
+    /// Azure DevOps compares tags without regard to case (#37).
+    /// </summary>
+    /// <param name="tags">The tags of a work item, separated by semicolons, or null.</param>
+    /// <param name="tag">The tag to look for.</param>
+    public static bool Contains(string? tags, string tag) =>
+        tags is not null
+        && tags.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(candidate => string.Equals(candidate, tag, StringComparison.OrdinalIgnoreCase));
 }

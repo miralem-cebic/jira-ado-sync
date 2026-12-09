@@ -92,8 +92,39 @@ public sealed class AdoClient : IAdoClient
             .Select(workItem => workItem?["id"]?.GetValue<int>())
             .OfType<int>()
             .ToList() ?? [];
+        if (ids.Count == 0)
+        {
+            return null;
+        }
 
-        return ids.Count == 0 ? null : ids.Min().ToString(CultureInfo.InvariantCulture);
+        // CONTAINS may match a tag that only starts with ours (jira:PROJ-10 for jira:PROJ-1): keep exact matches (#37).
+        var tagged = await ExactlyTaggedAsync(mapping, ids, AdoTags.ForJiraIssue(jiraKey), cancellationToken).ConfigureAwait(false);
+        return tagged.Count == 0 ? null : tagged.Min().ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The ids among <paramref name="ids"/> whose System.Tags carries exactly <paramref name="tag"/>.</summary>
+    private async Task<List<int>> ExactlyTaggedAsync(
+        ProjectMapping mapping,
+        List<int> ids,
+        string tag,
+        CancellationToken cancellationToken)
+    {
+        // The batch read takes at most 200 ids; a Jira key has one work item, so more candidates do not occur.
+        var list = string.Join(',', ids.Take(200).Select(id => id.ToString(CultureInfo.InvariantCulture)));
+        var path = $"{Uri.EscapeDataString(mapping.AdoProject)}/_apis/wit/workitems?ids={list}&fields=System.Tags"
+            + $"&api-version={ApiVersion}";
+
+        using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
+        TargetResponse.EnsureSuccess(response, "Azure DevOps GET work items", itemEndpoint: false);
+
+        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return JsonNode.Parse(json)?["value"]?.AsArray()
+            .Where(workItem => AdoTags.Contains(
+                workItem?["fields"]?["System.Tags"] is JsonValue tags && tags.TryGetValue<string>(out var text) ? text : null,
+                tag))
+            .Select(workItem => workItem?["id"]?.GetValue<int>())
+            .OfType<int>()
+            .ToList() ?? [];
     }
 
     /// <inheritdoc />
