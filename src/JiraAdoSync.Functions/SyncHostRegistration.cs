@@ -32,6 +32,14 @@ public static class SyncHostRegistration
     }
 
     /// <summary>
+    /// The credential the Azure DevOps client asks for its bearer token: the Function's system-assigned managed identity
+    /// and nothing else (#45). DefaultAzureCredential would try environment and developer credentials first, which costs
+    /// time at the first call and can pick another identity; then echo suppression by identity no longer matches. Local
+    /// runs use authMode "pat" (docs/running-locally.md).
+    /// </summary>
+    public static global::Azure.Core.TokenCredential AdoCredential() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+
+    /// <summary>
     /// Returns the configuration JSON (ADR 0014): the app setting <see cref="SyncNames.ConfigJsonSetting"/> when it is
     /// set, otherwise the file that <see cref="SyncNames.ConfigPathSetting"/> names, otherwise config.json next to the app.
     /// </summary>
@@ -95,7 +103,7 @@ public static class SyncHostRegistration
 
         services.AddSingleton(new AdoClientOptions(settings.Config.Jira.SiteUrl));
         var adoBase = new Uri("https://dev.azure.com/" + Uri.EscapeDataString(settings.Config.AzureDevOps.Organization) + "/");
-        var credential = new DefaultAzureCredential();
+        var credential = AdoCredential();
         services.AddHttpClient<IAdoClient, AdoClient>(client => client.BaseAddress = adoBase)
             .AddHttpMessageHandler(() => new RetryingHandler(new RetryOptions(), TimeProvider.System, Random.Shared))
             .AddHttpMessageHandler(() => settings.AdoPersonalAccessToken is null

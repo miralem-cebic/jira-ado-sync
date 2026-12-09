@@ -14,7 +14,7 @@ uses these packages. The core and the Jira and ADO adapters use none of them. Th
 | `Azure.Storage.Blobs` | Raw deliveries in a blob container (ADR 0004) | None: the REST API directly would duplicate the SDK's signing and retry | MIT |
 | `Azure.Storage.Queues` | The delivery queue between receiver and processor (ADR 0004) | None, as above | MIT |
 | `Azure.Data.Tables` | The `SyncItems` table with the ETag-checked saves (DESIGN.md, section 4) | None, as above | MIT |
-| `Azure.Identity` | The managed identity of the Function for Azure DevOps (`DefaultAzureCredential`) | A PAT only: rejected, because it is a long-lived secret (DESIGN.md, section 9) | MIT |
+| `Azure.Identity` | The managed identity of the Function for Azure DevOps (`ManagedIdentityCredential`, system-assigned) | A PAT only: rejected, because it is a long-lived secret (DESIGN.md, section 9) | MIT |
 | `Azure.Core` (transitive) | Token and client infrastructure of the Azure SDK | — | MIT |
 | `Microsoft.Azure.Functions.Worker` 2.52.0, with `Worker.Core` and `Worker.Grpc` (transitive) | The isolated worker host of the Functions runtime | The in-process model: not available for .NET 10 isolated | MIT |
 | `Microsoft.Azure.Functions.Worker.Extensions.Http` 3.3.0 | HTTP triggers of the two webhook endpoints | None | MIT |
