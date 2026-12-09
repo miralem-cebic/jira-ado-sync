@@ -128,15 +128,43 @@ public class AdoClientTests
     {
         var (client, stub) = Create();
         stub.Enqueue(Reply(HttpStatusCode.OK, "{\"workItems\":[{\"id\":205,\"url\":\"u\"},{\"id\":101,\"url\":\"u\"}]}"));
+        stub.Enqueue(Reply(HttpStatusCode.OK,
+            "{\"value\":[{\"id\":205,\"fields\":{\"System.Tags\":\"jira:PROJ-7\"}},{\"id\":101,\"fields\":{\"System.Tags\":\"jira:PROJ-7\"}}]}"));
 
         var id = await client.FindCreatedAsync("PROJ-7", Mapping(), CancellationToken.None);
 
         Assert.Equal("101", id);
-        var request = Assert.Single(stub.Requests);
+        Assert.Equal(2, stub.Requests.Count);
+        var request = stub.Requests[0];
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("/Project/_apis/wit/wiql?api-version=7.1", request.PathAndQuery);
         Assert.Equal("application/json", request.ContentType);
         Assert.Contains("jira:PROJ-7", JsonNode.Parse(request.Body!)!["query"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindCreatedKeepsOnlyAWorkItemWithExactlyTheTag()
+    {
+        // The tag search may match jira:PROJ-10 for jira:PROJ-1: only an exact tag is adopted (#37).
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"workItems\":[{\"id\":7},{\"id\":9}]}"));
+        stub.Enqueue(Reply(HttpStatusCode.OK,
+            "{\"value\":[{\"id\":7,\"fields\":{\"System.Tags\":\"jira:PROJ-10\"}},{\"id\":9,\"fields\":{\"System.Tags\":\"sync; jira:PROJ-1\"}}]}"));
+
+        var id = await client.FindCreatedAsync("PROJ-1", Mapping(), CancellationToken.None);
+
+        Assert.Equal("9", id);
+        Assert.EndsWith("/Project/_apis/wit/workitems?ids=7,9&fields=System.Tags&api-version=7.1", stub.Requests[1].PathAndQuery, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FindCreatedFindsNothingWhenNoWorkItemCarriesExactlyTheTag()
+    {
+        var (client, stub) = Create();
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"workItems\":[{\"id\":7}]}"));
+        stub.Enqueue(Reply(HttpStatusCode.OK, "{\"value\":[{\"id\":7,\"fields\":{\"System.Tags\":\"jira:PROJ-10\"}}]}"));
+
+        Assert.Null(await client.FindCreatedAsync("PROJ-1", Mapping(), CancellationToken.None));
     }
 
     [Fact]
