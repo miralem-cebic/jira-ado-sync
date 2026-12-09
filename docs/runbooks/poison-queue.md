@@ -5,7 +5,9 @@ Applies to ADR 0010. The delivery queue is `sync-deliveries`. A message that fai
 
 ## Symptoms
 
-- The poison queue holds messages. Its length is in the storage account. The alert on it is a Phase 2 item.
+- The alert `alert-jira-ado-sync-poison-queue` fired: a delivery failed ten times and moved to the poison queue. With
+  the template parameter `alertEmail` it arrives as an e-mail; otherwise it is under Monitor, Alerts.
+- The poison queue holds messages. Its length is in the storage account.
 - The host log shows `Message has reached MaxDequeueCount` for the message.
 
 ## 1. Find the cause before the replay
