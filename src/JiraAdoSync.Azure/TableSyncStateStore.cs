@@ -5,9 +5,17 @@ using JiraAdoSync.Core.Ports;
 
 namespace JiraAdoSync.Azure;
 
-/// <summary>The pair store on Azure Table Storage. The save uses the row's ETag, so two writers for one pair cannot both win.</summary>
+/// <summary>
+/// The pair store on Azure Table Storage. The save uses the row's ETag, so two writers for one pair cannot both win.
+/// Next to each pair, in the same partition, an index row <c>ado:&lt;work item id&gt;</c> names its Jira key, so that an
+/// ADO delivery finds its pair with two point reads instead of a scan of the partition (#46). The index row is written
+/// in one transaction with the pair. Jira keys have no colon, so an index row never looks like a pair.
+/// </summary>
 public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
 {
+    private const string IndexPrefix = "ado:";
+    private const string IndexJiraKey = "JiraKey";
+
     private readonly TableClient _table = table ?? throw new ArgumentNullException(nameof(table));
 
     /// <inheritdoc />
@@ -22,7 +30,22 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
     /// <inheritdoc />
     public async Task<StoredSyncState?> FindByAdoIdAsync(string mappingId, string adoWorkItemId, CancellationToken cancellationToken)
     {
-        // The query is on the partition plus a property. There is no index on the work item id, which is acceptable at this size.
+        var index = await _table.GetEntityIfExistsAsync<TableEntity>(
+            mappingId,
+            IndexPrefix + adoWorkItemId,
+            [IndexJiraKey],
+            cancellationToken).ConfigureAwait(false);
+        if (index.HasValue && index.Value!.GetString(IndexJiraKey) is { } jiraKey)
+        {
+            var pair = await FindByJiraKeyAsync(mappingId, jiraKey, cancellationToken).ConfigureAwait(false);
+            if (pair is not null && string.Equals(pair.State.AdoWorkItemId, adoWorkItemId, StringComparison.Ordinal))
+            {
+                return pair;
+            }
+        }
+
+        // A pair saved before the index existed, or a stale index row: the query on the partition still finds it. Index
+        // rows have no AdoWorkItemId, so the query never returns one.
         var filter = TableClient.CreateQueryFilter($"PartitionKey eq {mappingId} and AdoWorkItemId eq {adoWorkItemId}");
 
         var rows = _table.QueryAsync<TableEntity>(filter, cancellationToken: cancellationToken).GetAsyncEnumerator(cancellationToken);
@@ -64,19 +87,20 @@ public sealed class TableSyncStateStore(TableClient table) : ISyncStateStore
     public async Task<bool> TrySaveAsync(string mappingId, SyncState state, string? expectedETag, CancellationToken cancellationToken)
     {
         var entity = SyncStateEntity.ToEntity(mappingId, state);
+        var index = new TableEntity(mappingId, IndexPrefix + state.AdoWorkItemId) { [IndexJiraKey] = state.JiraKey };
+
+        // The pair and its index row in one transaction: both are written, or neither.
+        TableTransactionAction[] actions = expectedETag is null
+            ? [new(TableTransactionActionType.Add, entity), new(TableTransactionActionType.UpsertReplace, index)]
+            :
+            [
+                new(TableTransactionActionType.UpdateReplace, entity, new ETag(expectedETag)),
+                new(TableTransactionActionType.UpsertReplace, index),
+            ];
 
         try
         {
-            if (expectedETag is null)
-            {
-                await _table.AddEntityAsync(entity, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await _table.UpdateEntityAsync(entity, new ETag(expectedETag), TableUpdateMode.Replace, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
+            await _table.SubmitTransactionAsync(actions, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (RequestFailedException ex) when (ex.Status is 404 or 409 or 412)
