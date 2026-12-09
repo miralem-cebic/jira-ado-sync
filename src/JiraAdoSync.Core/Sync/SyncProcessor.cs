@@ -37,6 +37,39 @@ public sealed class SyncProcessor
         _time = time ?? throw new ArgumentNullException(nameof(time));
     }
 
+    /// <summary>
+    /// The mapping a change belongs to, among the mappings of its project (#34). Several Jira projects can map to one ADO
+    /// project; an ADO change belongs to the mapping whose pair holds the work item. Without such a pair, and for a Jira
+    /// change, it is the first one.
+    /// </summary>
+    /// <param name="change">The change and the id of its item on the source side.</param>
+    /// <param name="candidates">The mappings of the change's project, at least one.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    public async Task<ProjectMapping> MappingForAsync(
+        SourceChange change,
+        IReadOnlyList<ProjectMapping> candidates,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentOutOfRangeException.ThrowIfZero(candidates.Count);
+
+        if (change.Source == Side.Jira || candidates.Count == 1)
+        {
+            return candidates[0];
+        }
+
+        foreach (var mapping in candidates)
+        {
+            if (await _store.FindByAdoIdAsync(mapping.Id, change.SourceItemId, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return mapping;
+            }
+        }
+
+        return candidates[0];
+    }
+
     /// <summary>Processes one change. Safe to call again for the same change: a repeat is skipped as <see cref="SkipReason.NoChange"/>.</summary>
     /// <param name="change">The change and the id of its item on the source side.</param>
     /// <param name="mapping">The project mapping the item belongs to.</param>
