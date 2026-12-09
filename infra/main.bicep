@@ -64,6 +64,9 @@ param syncConfig object = {}
 @description('Object ID of the person or service principal that writes the secrets. Gets Key Vault Secrets Officer. Empty: no assignment.')
 param deployerPrincipalId string = ''
 
+@description('E-mail address that gets the alerts (poison queue, failed processing, webhook 5xx). Empty: the alerts fire in the portal only.')
+param alertEmail string = ''
+
 @description('Type of that principal.')
 @allowed([
   'User'
@@ -185,6 +188,8 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableRbacAuthorization: true
     enableSoftDelete: true
     softDeleteRetentionInDays: 90
+    // A deleted secret cannot be purged before the retention ends, not even by an owner (#52). This cannot be undone.
+    enablePurgeProtection: true
     publicNetworkAccess: 'Enabled'
     networkAcls: {
       defaultAction: 'Allow'
@@ -289,6 +294,102 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
     }
   }
 }
+
+// Who read or changed a secret, in the Log Analytics workspace (#52). Storage logs are left out: the Functions runtime
+// polls the queues and renews blob leases every few seconds, so they would cost more than they tell.
+resource keyVaultAudit 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'audit-to-log-analytics'
+  scope: keyVault
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      {
+        categoryGroup: 'audit'
+        enabled: true
+      }
+    ]
+  }
+}
+
+// Alerts (#31). Each one is a log query on Application Insights, every five minutes over the last fifteen. Without an
+// e-mail address they fire in the portal only (Monitor, Alerts).
+resource alertGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+  name: 'ag-${baseName}'
+  location: 'global'
+  tags: tags
+  properties: {
+    groupShortName: 'jiraadosync'
+    enabled: true
+    emailReceivers: [
+      {
+        name: 'operator'
+        emailAddress: alertEmail
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+var alerts = [
+  {
+    name: 'poison-queue'
+    severity: 1
+    description: 'A delivery failed ten times and moved to sync-deliveries-poison. Runbook: docs/runbooks/poison-queue.md.'
+    query: 'traces | where message has "MaxDequeueCount" and message has "sync-deliveries-poison"'
+  }
+  {
+    name: 'processing-failures'
+    severity: 2
+    description: 'ProcessDelivery failed. Each failure is retried; the exceptions table says why.'
+    query: 'requests | where name == "ProcessDelivery" and success == false'
+  }
+  {
+    name: 'webhook-5xx'
+    severity: 2
+    description: 'A webhook endpoint answered 5xx. Jira and Azure DevOps retry, but repeated failures disable an ADO service hook.'
+    query: 'requests | where name in ("JiraWebhook", "AdoWebhook") and toint(resultCode) >= 500'
+  }
+]
+
+resource alertRules 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = [
+  for alert in alerts: {
+    name: 'alert-${baseName}-${alert.name}'
+    location: location
+    tags: tags
+    kind: 'LogAlert'
+    properties: {
+      displayName: 'jira-ado-sync: ${alert.name}'
+      description: alert.description
+      severity: alert.severity
+      enabled: true
+      scopes: [
+        appInsights.id
+      ]
+      evaluationFrequency: 'PT5M'
+      windowSize: 'PT15M'
+      criteria: {
+        allOf: [
+          {
+            query: alert.query
+            timeAggregation: 'Count'
+            operator: 'GreaterThan'
+            threshold: 0
+            failingPeriods: {
+              numberOfEvaluationPeriods: 1
+              minFailingPeriodsToAlert: 1
+            }
+          }
+        ]
+      }
+      autoMitigate: true
+      actions: {
+        actionGroups: empty(alertEmail) ? [] : [
+          alertGroup.id
+        ]
+      }
+    }
+  }
+]
 
 // The Function reads the secrets that its app settings reference.
 resource functionReadsSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
