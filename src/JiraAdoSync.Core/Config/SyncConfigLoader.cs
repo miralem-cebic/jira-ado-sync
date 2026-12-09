@@ -145,6 +145,13 @@ public static partial class SyncConfigLoader
             valid = false;
         }
 
+        // A PAT next to the managed identity would switch the client to the PAT and break echo suppression (#41).
+        if (string.Equals(ado.AuthMode, "managedIdentity", StringComparison.Ordinal) && ado.PatSetting is not null)
+        {
+            errors.Add("azureDevOps.patSetting: is only allowed when authMode is \"pat\". Remove it for managedIdentity.");
+            valid = false;
+        }
+
         if (string.IsNullOrWhiteSpace(ado.ServiceIdentity))
         {
             errors.Add("azureDevOps.serviceIdentity: is required. It is the unique name of the sync's own identity.");
@@ -235,7 +242,7 @@ public static partial class SyncConfigLoader
     }
 
     private static List<ProjectMapping>? ValidateMappings(
-        List<ProjectMappingFile>? files,
+        List<ProjectMappingFile?>? files,
         FeatureFlags features,
         List<string> errors)
     {
@@ -249,33 +256,47 @@ public static partial class SyncConfigLoader
         var seenJiraProjects = new HashSet<string>(StringComparer.Ordinal);
         var valid = true;
 
+        // Every part of a mapping is checked, even after an error, so that all problems are reported at once (#33).
         for (var i = 0; i < files.Count; i++)
         {
             var file = files[i];
             var path = $"projectMappings[{i}]";
 
-            if (string.IsNullOrWhiteSpace(file.JiraProject)
-                || string.IsNullOrWhiteSpace(file.AdoProject)
-                || string.IsNullOrWhiteSpace(file.AreaPath))
+            if (file is null)
             {
-                errors.Add($"{path}: jiraProject, adoProject and areaPath are required.");
+                errors.Add($"{path}: must be an object.");
                 valid = false;
                 continue;
             }
 
+            var hasRequiredFields = !string.IsNullOrWhiteSpace(file.JiraProject)
+                && !string.IsNullOrWhiteSpace(file.AdoProject)
+                && !string.IsNullOrWhiteSpace(file.AreaPath);
+            if (!hasRequiredFields)
+            {
+                errors.Add($"{path}: jiraProject, adoProject and areaPath are required.");
+                valid = false;
+            }
+
+            var statusMap = new Dictionary<string, string>(StringComparer.Ordinal);
             if (file.StatusMap is null || file.StatusMap.Count == 0)
             {
                 errors.Add($"{path}.statusMap: at least one status mapping is required.");
                 valid = false;
-                continue;
             }
-
-            foreach (var (jiraStatus, adoState) in file.StatusMap)
+            else
             {
-                if (string.IsNullOrWhiteSpace(adoState))
+                foreach (var (jiraStatus, adoState) in file.StatusMap)
                 {
-                    errors.Add($"{path}.statusMap.{jiraStatus}: the ADO state must not be empty.");
-                    valid = false;
+                    if (string.IsNullOrWhiteSpace(adoState))
+                    {
+                        errors.Add($"{path}.statusMap.{jiraStatus}: the ADO state must not be empty.");
+                        valid = false;
+                    }
+                    else
+                    {
+                        statusMap[jiraStatus] = adoState;
+                    }
                 }
             }
 
@@ -313,20 +334,27 @@ public static partial class SyncConfigLoader
                 valid = false;
             }
 
-            if (!seenJiraProjects.Add(file.JiraProject))
+            if (hasRequiredFields && !seenJiraProjects.Add(file.JiraProject!))
             {
                 errors.Add($"{path}.jiraProject: '{file.JiraProject}' is mapped more than once.");
                 valid = false;
                 continue;
             }
 
+            if (statusMap.Count == 0)
+            {
+                continue;
+            }
+
+            // Built even when a required field is missing, so that the status map is checked too. Such a mapping is
+            // never returned: valid is false.
             var mapping = new ProjectMapping
             {
-                Id = file.JiraProject,
-                JiraProject = file.JiraProject,
-                AdoProject = file.AdoProject,
-                AreaPath = file.AreaPath,
-                StatusMap = new Dictionary<string, string>(file.StatusMap, StringComparer.Ordinal),
+                Id = hasRequiredFields ? file.JiraProject! : path,
+                JiraProject = file.JiraProject ?? string.Empty,
+                AdoProject = file.AdoProject ?? string.Empty,
+                AreaPath = file.AreaPath ?? string.Empty,
+                StatusMap = statusMap,
                 IgnoreJiraStates = ignoreJiraStates,
                 CreateInAdo = createInAdo,
                 Features = features,
@@ -377,7 +405,7 @@ public static partial class SyncConfigLoader
 
         public FeaturesFile? Features { get; set; }
 
-        public List<ProjectMappingFile>? ProjectMappings { get; set; }
+        public List<ProjectMappingFile?>? ProjectMappings { get; set; }
     }
 
     private sealed class JiraFile

@@ -138,7 +138,7 @@ a change in the portal needs no new package. The loader rejects unknown properti
 | `jira.webhookSecretSetting` | Name of the app setting that holds the webhook secret |
 | `azureDevOps.organization` | Organization name, not the URL |
 | `azureDevOps.authMode` | `managedIdentity` (recommended) or `pat` (local testing only) |
-| `azureDevOps.patSetting` | Required with `pat`: name of the app setting that holds the PAT |
+| `azureDevOps.patSetting` | Required with `pat`, rejected with `managedIdentity`: name of the app setting that holds the PAT |
 | `azureDevOps.serviceIdentity` | Unique name of the identity the sync writes to Azure DevOps as: the part in angle brackets of `revisedBy.name` in a delivery (for a managed identity a GUID). Its own changes are not echoed back |
 | `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting` | Names of the app settings with the basic-auth credentials of the service hook |
 | `conflictPolicy` | `lastWriteWins` |
