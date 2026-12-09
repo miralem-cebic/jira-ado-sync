@@ -73,6 +73,13 @@ host="$(output defaultHostName)"
 vault="$(output keyVaultName)"
 principal="$(output functionPrincipalId)"
 
+# In GitHub Actions the run log of a public repository is readable by anyone: mask the names of the installation (#25).
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  for value in "$app" "$host" "$vault" "$principal"; do
+    echo "::add-mask::$value"
+  done
+fi
+
 # A new role assignment takes a few minutes to reach Key Vault. Wait until the secrets can be listed.
 echo "Secrets in Key Vault $vault"
 existing=""
@@ -90,18 +97,27 @@ has_secret() {
   grep -qx "$1" <<<"$existing"
 }
 
-# Values are generated here and never printed. The Jira API token comes from the Jira service account later.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Values are generated here and never printed. They go to Key Vault through a file, not on a command line that other
+# processes can read (#48). The Jira API token comes from the Jira service account later.
+generated_secret() {
+  # printf is a shell builtin, so the value never appears on a command line. No trailing newline in the secret.
+  printf '%s' "$(openssl rand -hex 32)" >"$work/secret"
+  az keyvault secret set --vault-name "$vault" --name "$1" --file "$work/secret" --encoding utf-8 --output none
+  rm -f "$work/secret"
+  echo "  created $1"
+}
 if ! has_secret jira-webhook-secret; then
-  az keyvault secret set --vault-name "$vault" --name jira-webhook-secret --value "$(openssl rand -hex 32)" --output none
-  echo "  created jira-webhook-secret"
+  generated_secret jira-webhook-secret
 fi
 if ! has_secret ado-webhook-user; then
   az keyvault secret set --vault-name "$vault" --name ado-webhook-user --value "jira-ado-sync" --output none
   echo "  created ado-webhook-user"
 fi
 if ! has_secret ado-webhook-password; then
-  az keyvault secret set --vault-name "$vault" --name ado-webhook-password --value "$(openssl rand -hex 32)" --output none
-  echo "  created ado-webhook-password"
+  generated_secret ado-webhook-password
 fi
 if ! has_secret jira-api-token; then
   az keyvault secret set --vault-name "$vault" --name jira-api-token --value "placeholder" --output none
@@ -109,9 +125,8 @@ if ! has_secret jira-api-token; then
 fi
 
 echo "Build and deploy the Function $app"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-dotnet publish src/JiraAdoSync.Functions -c Release -o "$work/app" --nologo -v quiet
+# From the lock files only, as CI builds it (#49).
+dotnet publish src/JiraAdoSync.Functions -c Release -o "$work/app" --nologo -v quiet -p:RestoreLockedMode=true
 (cd "$work/app" && zip -qr "$work/app.zip" .)
 az functionapp deployment source config-zip --resource-group "$resource_group" --name "$app" \
   --src "$work/app.zip" --output none
@@ -134,10 +149,11 @@ done
 # A signed delivery proves that the Function reads the webhook secret from Key Vault. It is stored and then
 # dropped as an unsupported event; neither Jira nor Azure DevOps is called.
 echo "Check: a signed delivery is accepted"
-secret="$(az keyvault secret show --vault-name "$vault" --name jira-webhook-secret --query value -o tsv)"
+# The secret reaches python3 through its environment, not its command line (#48).
 body='{"webhookEvent":"deploy-check"}'
-signature="$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$secret" -hex | sed 's/^.* //')"
-unset secret
+signature="$(printf '%s' "$body" |
+  SIGNING_SECRET="$(az keyvault secret show --vault-name "$vault" --name jira-webhook-secret --query value -o tsv)" \
+    python3 -c 'import hashlib, hmac, os, sys; print(hmac.new(os.environ["SIGNING_SECRET"].encode(), sys.stdin.buffer.read(), hashlib.sha256).hexdigest())')"
 code="$(status -H "Content-Type: application/json" -H "X-Hub-Signature: sha256=$signature" -d "$body")"
 [[ "$code" == "202" ]] ||
   fail "expected 202 for a signed delivery, got $code. The Function does not read the secret from Key Vault."

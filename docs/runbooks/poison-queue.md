@@ -25,8 +25,10 @@ synced by hand, and the message stays in the poison queue until then.
 ## 3. Replay
 
     python3 -m venv .venv-replay && .venv-replay/bin/pip install -r scripts/requirements-replay.txt
-    .venv-replay/bin/python scripts/replay-poison.py --connection-string "$AZURE_STORAGE_CONNECTION" --dry-run
-    .venv-replay/bin/python scripts/replay-poison.py --connection-string "$AZURE_STORAGE_CONNECTION"
+    read -rs AZURE_STORAGE_CONNECTION_STRING && export AZURE_STORAGE_CONNECTION_STRING
+    .venv-replay/bin/python scripts/replay-poison.py --dry-run
+    .venv-replay/bin/python scripts/replay-poison.py
+    unset AZURE_STORAGE_CONNECTION_STRING
 
 The script lists the messages of the poison queue. A message whose body is missing stays in the poison queue and is
 reported. Every other message is sent to `sync-deliveries`, and then it is deleted from the poison queue. The processor

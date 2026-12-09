@@ -62,8 +62,9 @@ Running it again is safe. Existing secrets are kept, and code and configuration 
 
 ## Option B: GitHub Actions
 
-The workflow [Deploy](../.github/workflows/deploy.yml) runs the same script. It is started by hand and logs in with
-OpenID Connect, so no Azure credential is stored in GitHub.
+The workflow [Deploy](../.github/workflows/deploy.yml) runs the same script. It is started by hand, runs from `main`
+only, runs the gate (`scripts/verify.sh`) first, and logs in with OpenID Connect, so no Azure credential is stored in
+GitHub.
 
 One-time setup, with the Azure CLI:
 
@@ -87,10 +88,15 @@ az role assignment create --assignee-object-id "$object_id" --assignee-principal
   --role "Role Based Access Control Administrator" --scope "$scope"
 ```
 
-Then create the environment `azure` under Settings, Environments, and add these variables. None of them is a secret.
-Add required reviewers to the environment if a deployment should be approved.
+Then create the environment `azure` under Settings, Environments:
 
-| Variable | Value |
+- **Deployment branches and tags:** selected branches, `main` only. The workflow refuses other branches as well.
+- **Required reviewers**, if a deployment should be approved.
+- **Environment secrets**, not variables, with the values below. None of them is a credential, but they name the
+  installation (tenant, subscription, Jira site, service account, ADO organization). In a public repository anyone can
+  read the run logs, and only secrets are masked there; variables would be printed in every step.
+
+| Secret | Value |
 | --- | --- |
 | `AZURE_CLIENT_ID` | `$app_id` from above |
 | `AZURE_TENANT_ID` | `az account show --query tenantId -o tsv` |
@@ -185,7 +191,7 @@ and `dropped: UnsupportedEvent` for the signed request.
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password
    `ado-webhook-password`, and *Resource details to send* set to *All* (README, "Azure DevOps service hook").
 5. **Configuration changes.** Edit the app setting `SYNC_CONFIG_JSON` in the portal; the app restarts with it. Then run
-   the [Checks](#checks). With the script or the workflow, change the file or the variable `SYNC_CONFIG_JSON` and
+   the [Checks](#checks). With the script or the workflow, change the file or the secret `SYNC_CONFIG_JSON` and
    deploy again: the template sets the app setting from it and replaces a value changed in the portal.
 
 ## Rollback
