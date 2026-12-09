@@ -189,7 +189,7 @@ and `dropped: UnsupportedEvent` for the signed request.
    angle brackets of `revisedBy.name` (`func-… <unique name>`, a GUID for a managed identity).
 4. **Azure DevOps service hook.** In each mapped project, a Web Hooks subscription for *Work item created* and *Work
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password
-   `ado-webhook-password` (README, "Azure DevOps service hook").
+   `ado-webhook-password`, and *Resource details to send* set to *All* (README, "Azure DevOps service hook").
 5. **Configuration changes.** Edit the app setting `SYNC_CONFIG_JSON` in the portal; the app restarts with it. Then run
    the [Checks](#checks). With the script or the workflow, change the file or the secret `SYNC_CONFIG_JSON` and
    deploy again: the template sets the app setting from it and replaces a value changed in the portal.

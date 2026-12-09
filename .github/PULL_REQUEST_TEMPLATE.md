@@ -14,4 +14,4 @@
 - [ ] A change to sync behaviour keeps loop prevention and idempotency intact (`docs/DESIGN.md`, sections 6 and 7)
 - [ ] A new dependency has an entry in `docs/dependencies.md`
 - [ ] An architecture decision has an ADR in `docs/adr/`
-- [ ] `CHANGELOG.md` has an entry under `[Unreleased]`
+- [ ] A changelog fragment in `changelog.d/` (not an edit of `CHANGELOG.md`)

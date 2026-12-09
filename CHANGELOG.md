@@ -103,6 +103,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- README, roadmap and the button guide describe the state after the first tests against a real Azure DevOps
+  organization: Jira and Azure DevOps hold only connections, the logic lives in the Function; service hooks belong to a
+  project; the trade-off of filtering the Jira webhook on the label; the open limit of two Jira projects on one ADO
+  project.
 - `Azure.Storage.Blobs` 12.30.2, `Azure.Storage.Queues` 12.28.2 and
   `Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues` 5.5.6 (bug fixes; replaces Dependabot #18, which left the
   lock files of the two test projects behind, so the locked restore failed with NU1004).

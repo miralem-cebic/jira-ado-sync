@@ -69,7 +69,7 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S",
-          "description": "Name of the app setting that holds the PAT. Required when authMode is pat."
+          "description": "Name of the app setting that holds the PAT. Required when authMode is pat, not allowed with managedIdentity."
         },
         "serviceIdentity": {
           "type": "string",
@@ -91,8 +91,8 @@
         }
       },
       "anyOf": [
-        { "properties": { "authMode": { "enum": ["managedIdentity"] } } },
-        { "required": ["patSetting"] }
+        { "properties": { "authMode": { "enum": ["managedIdentity"] } }, "not": { "required": ["patSetting"] } },
+        { "properties": { "authMode": { "enum": ["pat"] } }, "required": ["patSetting"] }
       ]
     },
 

@@ -16,10 +16,11 @@ It is built as a DevOps tool for developers: a team installs it in its own Azure
 workflow run, configures it in one file, and runs it with the runbooks in this repository. The sync, its Azure
 resources and its deployment are all code here.
 
-> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) has started: a
-> first installation runs on Azure (Flex Consumption) and accepts signed deliveries. The Jira webhook, the Azure DevOps
-> service hook and the first linked pair come next. Nothing has been synced between real systems yet, and the project is
-> not production-ready. See the [roadmap](docs/roadmap.md).
+> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) is under way: a
+> first installation runs on Azure (Flex Consumption), and its Azure DevOps side is connected. Against a real Azure
+> DevOps organization, signed Jira deliveries created a work item for a labelled issue, updated it, and the work item's
+> own echo ended as `EchoSuppressed`. The Jira side (service account and webhook) comes next; until then nothing has
+> been synced from or to a real Jira site. The project is not production-ready. See the [roadmap](docs/roadmap.md).
 
 ## Architecture
 
@@ -57,6 +58,10 @@ Changes arrive by webhook, not by polling ([ADR 0003](docs/adr/0003-receive-chan
 authenticate, store the raw body and enqueue it ([ADR 0004](docs/adr/0004-acknowledge-and-enqueue-deliveries.md)), so
 they answer quickly. The processor does the sync. Loop prevention (echo suppression and the hash check) and idempotent
 processing are described in [docs/DESIGN.md](docs/DESIGN.md), sections 5 to 7.
+
+Jira and Azure DevOps only hold connections to the Function: on the Jira side a webhook and a service account (and, for
+creating work items, the label button), on the Azure DevOps side service hooks and the Function's identity. Mappings,
+status rules, routing, creation and loop prevention live in the Function and its configuration.
 
 ## Goals
 
@@ -133,7 +138,7 @@ a change in the portal needs no new package. The loader rejects unknown properti
 | `jira.webhookSecretSetting` | Name of the app setting that holds the webhook secret |
 | `azureDevOps.organization` | Organization name, not the URL |
 | `azureDevOps.authMode` | `managedIdentity` (recommended) or `pat` (local testing only) |
-| `azureDevOps.patSetting` | Required with `pat`: name of the app setting that holds the PAT |
+| `azureDevOps.patSetting` | Required with `pat`, rejected with `managedIdentity`: name of the app setting that holds the PAT |
 | `azureDevOps.serviceIdentity` | Unique name of the identity the sync writes to Azure DevOps as: the part in angle brackets of `revisedBy.name` in a delivery (for a managed identity a GUID). Its own changes are not echoed back |
 | `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting` | Names of the app settings with the basic-auth credentials of the service hook |
 | `conflictPolicy` | `lastWriteWins` |
@@ -166,11 +171,14 @@ been checked against a real Jira delivery yet (Phase 2).
 ### Azure DevOps service hook
 
 1. In each mapped Azure DevOps project, open *Project settings*, *Service hooks*, and create a subscription of type
-   *Web Hooks*.
+   *Web Hooks*. Service hooks belong to a project; there is no subscription for the whole organization, so a new mapped
+   project needs its own two subscriptions.
 2. Choose the triggers *Work item created* and *Work item updated*.
 3. Set the URL to `https://<host>/api/webhooks/ado`, the authentication to *Basic*, and store
    the user and password in the settings named by `azureDevOps.webhookUserSetting` and
    `azureDevOps.webhookPasswordSetting`. Basic authentication must use HTTPS.
+4. Leave *Resource details to send* at *All*. With less, a delivery leaves out the fields that did not change, and the
+   sync cannot tell an empty description from a missing one; it then leaves the description unchanged.
 
 ### Azure DevOps identity
 
@@ -249,7 +257,7 @@ Access to storage with the managed identity is not implemented yet, so the stora
 | `tests/` | Unit and integration tests (xUnit v3), one project per layer |
 | `config/` | JSON Schema and example configuration |
 | `infra/` | Bicep template of the Azure resources, with an example parameters file |
-| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
+| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh`, `changelog.py` (changelog fragments in `changelog.d/`) |
 | `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [deployment](docs/deployment.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
 
 The working agreement (test first, invariants, definition of done) is in [CLAUDE.md](CLAUDE.md).
@@ -264,17 +272,18 @@ header rules apply instead of the static-site ones). CI runs the conformance che
 npx github:miralem-cebic/engineering-baseline check
 ```
 
-The repository settings (squash merges, branch protection, secret scanning) are applied with
-[scripts/apply-repo-settings.sh](scripts/apply-repo-settings.sh):
+The repository settings (squash merges, branch protection, the Update branch button, secret scanning) are applied
+with [scripts/apply-repo-settings.sh](scripts/apply-repo-settings.sh):
 
 ```bash
-scripts/apply-repo-settings.sh miralem-cebic/jira-ado-sync "verify,pr-title,conformance / check"
+scripts/apply-repo-settings.sh miralem-cebic/jira-ado-sync "verify,infra,pr-title,conformance / check"
 ```
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately, see
-[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md); a pull request adds a fragment in
+[changelog.d/](changelog.d/README.md) instead.
 
 ## License
 
