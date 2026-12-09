@@ -254,7 +254,7 @@ Access to storage with the managed identity is not implemented yet, so the stora
 | `tests/` | Unit and integration tests (xUnit v3), one project per layer |
 | `config/` | JSON Schema and example configuration |
 | `infra/` | Bicep template of the Azure resources, with an example parameters file |
-| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh` |
+| `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh`, `changelog.py` (changelog fragments in `changelog.d/`) |
 | `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [deployment](docs/deployment.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
 
 The working agreement (test first, invariants, definition of done) is in [CLAUDE.md](CLAUDE.md).
@@ -269,17 +269,18 @@ header rules apply instead of the static-site ones). CI runs the conformance che
 npx github:miralem-cebic/engineering-baseline check
 ```
 
-The repository settings (squash merges, branch protection, secret scanning) are applied with
-[scripts/apply-repo-settings.sh](scripts/apply-repo-settings.sh):
+The repository settings (squash merges, branch protection, the Update branch button, secret scanning) are applied
+with [scripts/apply-repo-settings.sh](scripts/apply-repo-settings.sh):
 
 ```bash
-scripts/apply-repo-settings.sh miralem-cebic/jira-ado-sync "verify,pr-title,conformance / check"
+scripts/apply-repo-settings.sh miralem-cebic/jira-ado-sync "verify,infra,pr-title,conformance / check"
 ```
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately, see
-[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+[SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md); a pull request adds a fragment in
+[changelog.d/](changelog.d/README.md) instead.
 
 ## License
 

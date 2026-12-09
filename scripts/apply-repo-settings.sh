@@ -2,7 +2,7 @@
 # Applies the repository settings the baseline expects (rules REPO-001..009).
 # Needs the GitHub CLI logged in with admin rights on the repository.
 #
-#   scripts/apply-repo-settings.sh owner/name "verify,pr-title,conformance"
+#   scripts/apply-repo-settings.sh owner/name "verify,infra,pr-title,conformance / check"
 #
 # The second argument lists the CI job names that must pass before merging.
 set -euo pipefail
@@ -11,10 +11,10 @@ repo="${1:?usage: apply-repo-settings.sh owner/name check1,check2}"
 checks="${2:?usage: apply-repo-settings.sh owner/name check1,check2}"
 branch="$(gh api "repos/$repo" --jq .default_branch)"
 
-echo "Merge settings, branch cleanup, secret scanning"
+echo "Merge settings, branch cleanup, the Update branch button, secret scanning"
 gh api -X PATCH "repos/$repo" \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
-  -F delete_branch_on_merge=true \
+  -F delete_branch_on_merge=true -F allow_update_branch=true \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY \
   -f 'security_and_analysis[secret_scanning][status]=enabled' \
   -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' >/dev/null
