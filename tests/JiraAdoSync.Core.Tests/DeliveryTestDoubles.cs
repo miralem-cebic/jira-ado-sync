@@ -52,3 +52,22 @@ internal sealed class FakeDeliveryDispatcher(InMemoryRawDeliveryStore store) : I
         return Task.FromResult(true);
     }
 }
+
+/// <summary>Records the messages parked in the poison queue.</summary>
+internal sealed class FakeDeliveryParking : IDeliveryParking
+{
+    public List<DeliveryMessage> Parked { get; } = [];
+
+    public bool FailParking { get; init; }
+
+    public Task<bool> TryParkAsync(DeliveryMessage message, CancellationToken cancellationToken)
+    {
+        if (FailParking)
+        {
+            return Task.FromResult(false);
+        }
+
+        Parked.Add(message);
+        return Task.FromResult(true);
+    }
+}

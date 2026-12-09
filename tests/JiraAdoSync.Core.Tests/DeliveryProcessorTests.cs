@@ -47,7 +47,7 @@ public class DeliveryProcessorTests
         var jira = new FakeJiraClient();
         var adoClient = ado ?? new FakeAdoClient();
         var sync = new SyncProcessor(jira, adoClient, state);
-        var processor = new DeliveryProcessor(store, sync, Identities, [Mapping()]);
+        var processor = new DeliveryProcessor(store, sync, Identities, [Mapping()], new FakeDeliveryParking());
         return (processor, store, jira, adoClient, state);
     }
 
@@ -196,7 +196,7 @@ public class DeliveryProcessorTests
             StatusMap = new Dictionary<string, string> { ["In Progress"] = "Active" },
             CreateInAdo = new AdoCreation("sync-ado", new Dictionary<string, string> { ["Story"] = "User Story" }),
         };
-        var processor = new DeliveryProcessor(store, new SyncProcessor(new FakeJiraClient(), ado, state), Identities, [mapping]);
+        var processor = new DeliveryProcessor(store, new SyncProcessor(new FakeJiraClient(), ado, state), Identities, [mapping], new FakeDeliveryParking());
 
         var outcome = await processor.ProcessAsync(Stored(store, Side.Jira, labelled), CancellationToken.None);
 

@@ -16,6 +16,10 @@ Applies to ADR 0010. The delivery queue is `sync-deliveries`. A message that fai
   retry because of a lost save race is logged as a warning.
 - Typical causes: Jira or Azure DevOps unavailable, or rate limited for longer than the window; a credential that has
   expired; a project missing from the configuration; a Jira workflow without a direct transition (roadmap, Phase 3).
+- A write that the target refused (400, 401, 403, no transition) is not retried: the message is parked in the poison
+  queue at once (ADR 0015), and the log says why: `Delivery <Source> item <ItemId> (<BlobName>) parked in the poison
+  queue: <operation> answered <status>`. A change to an item that was deleted on the other side is dropped instead
+  (`dropped: TargetGone`); there is nothing to replay.
 - Fix the cause first. A replay of a message whose cause still exists ends in the poison queue again.
 
 ## 2. Check that the bodies still exist
