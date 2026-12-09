@@ -75,7 +75,10 @@ public sealed class SyncProcessor
             state.AdoWorkItemId,
             apply.Hash,
             change.Event.ChangedAt,
-            change.Source);
+            change.Source)
+        {
+            FieldHashes = apply.FieldHashes,
+        };
 
         var saved = await _store.TrySaveAsync(mapping.Id, updated, stored.ETag, cancellationToken).ConfigureAwait(false);
         return saved ? new SyncOutcome.Written() : new SyncOutcome.Conflict();
@@ -107,7 +110,10 @@ public sealed class SyncProcessor
             await _ado.ApplyAsync(workItemId, create.Item, mapping, cancellationToken).ConfigureAwait(false);
         }
 
-        var pair = new SyncState(jiraKey, workItemId, create.Hash, change.Event.ChangedAt, Side.Jira);
+        var pair = new SyncState(jiraKey, workItemId, create.Hash, change.Event.ChangedAt, Side.Jira)
+        {
+            FieldHashes = create.Item.FieldHashes(),
+        };
         if (await _store.TrySaveAsync(mapping.Id, pair, expectedETag: null, cancellationToken).ConfigureAwait(false))
         {
             return new SyncOutcome.Created(workItemId);

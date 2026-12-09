@@ -30,6 +30,26 @@ public class SyncStateEntityTests
     }
 
     [Fact]
+    public void FieldHashesSurviveARoundTripThroughTheEntity()
+    {
+        var state = State with { FieldHashes = new FieldHashes("T", "D", "S") };
+
+        var entity = SyncStateEntity.ToEntity("proj", state);
+
+        Assert.Equal(state, SyncStateEntity.ToState(entity));
+        Assert.Equal("D", entity["DescriptionHash"]);
+    }
+
+    [Fact]
+    public void ARowWithoutFieldHashesReadsAsStateWithoutThem()
+    {
+        var entity = SyncStateEntity.ToEntity("proj", State);
+
+        Assert.False(entity.ContainsKey("TitleHash"));
+        Assert.Null(SyncStateEntity.ToState(entity).FieldHashes);
+    }
+
+    [Fact]
     public void LastWriterIsStoredByItsName()
     {
         var entity = SyncStateEntity.ToEntity("proj", State);

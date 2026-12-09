@@ -24,7 +24,12 @@ public sealed record CanonicalItem(
             JiraStatus ?? string.Empty,
             Assignee ?? string.Empty);
 
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
-        return Convert.ToHexString(bytes);
+        return HashOf(canonical);
     }
+
+    /// <summary>The hash of each synced field (#28). A null field hashes like an empty one, as in <see cref="Hash"/>.</summary>
+    public FieldHashes FieldHashes() =>
+        new(HashOf(Title ?? string.Empty), HashOf(Description ?? string.Empty), HashOf(JiraStatus ?? string.Empty));
+
+    private static string HashOf(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 }
