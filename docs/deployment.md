@@ -195,9 +195,22 @@ and `dropped: UnsupportedEvent` for the signed request.
 4. **Azure DevOps service hook.** In each mapped project, a Web Hooks subscription for *Work item created* and *Work
    item updated* to `https://<host>/api/webhooks/ado`, with basic authentication: user `ado-webhook-user`, password
    `ado-webhook-password`, and *Resource details to send* set to *All* (README, "Azure DevOps service hook").
-5. **Configuration changes.** Edit the app setting `SYNC_CONFIG_JSON` in the portal; the app restarts with it. Then run
-   the [Checks](#checks). With the script or the workflow, change the file or the secret `SYNC_CONFIG_JSON` and
-   deploy again: the template sets the app setting from it and replaces a value changed in the portal.
+5. **Configuration changes.** Check the new configuration first: an invalid `SYNC_CONFIG_JSON` stops the Function, and
+   both webhooks answer `502` until it is fixed. The check uses the host's own loader and lists every error (#39). In
+   Cloud Shell (Bash):
+
+   ```bash
+   git clone https://github.com/miralem-cebic/jira-ado-sync.git && cd jira-ado-sync
+   curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --jsonfile global.json --install-dir ~/.dotnet
+   export PATH="$HOME/.dotnet:$PATH"
+   dotnet publish src/JiraAdoSync.Functions -c Release -o publish
+   dotnet publish/JiraAdoSync.Functions.dll --check-config -   # paste the JSON, then Ctrl-D
+   ```
+
+   It prints "The configuration is valid" or every error, one per line. Then edit the app setting `SYNC_CONFIG_JSON`
+   in the portal; the app restarts with it. Then run the [Checks](#checks). With the script or the workflow, change the
+   file or the secret `SYNC_CONFIG_JSON` and deploy again: the script runs the same check before it changes anything in
+   Azure, and the template sets the app setting from it and replaces a value changed in the portal.
 
 ## Switch storage to the managed identity
 
@@ -225,7 +238,7 @@ workflow from" set to that tag. Secrets are not touched.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `502` from the web server after a change to the environment variables | The change was not applied, or `SYNC_CONFIG_JSON` is missing, so the host does not start | Environment variables: Apply, then confirm. Check the value with `az functionapp config appsettings list` |
+| `502` from the web server after a change to the environment variables | The change was not applied, or `SYNC_CONFIG_JSON` is missing or invalid, so the host does not start; `--check-config` lists the errors (step 5 above) | Environment variables: Apply, then confirm. Check the value with `az functionapp config appsettings list` |
 | Every request fails after a configuration change, the log stream names configuration errors | `SYNC_CONFIG_JSON` is not valid | Fix the value; the loader lists every error at once |
 | `ForbiddenByConnection` when a secret is written | Public network access of the Key Vault is off | Key Vault, Networking: allow public access from all networks. A private endpoint with virtual network integration is not covered here |
 | `Forbidden` without `ByConnection` | The role Key Vault Secrets Officer is missing or not effective yet | Assign it; wait a few minutes |

@@ -4,6 +4,8 @@
 #   2. the Key Vault secrets the app settings reference, where they are missing,
 #   3. the Function code; your configuration file becomes the app setting SYNC_CONFIG_JSON (ADR 0014),
 #   4. a check: an unsigned delivery gets 401, a signed one 202.
+# Before any of that, it builds the Function and checks the configuration with the host's own loader (#39), so a
+# mistake stops here and not the running Function.
 #
 #   scripts/deploy-azure.sh <resource-group> <location> <config.json> [parameters.json]
 #
@@ -39,6 +41,15 @@ fi
 for tool in az dotnet python3 zip openssl curl; do
   command -v "$tool" >/dev/null || fail "$tool is not installed"
 done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+echo "Build the Function and check the configuration"
+# From the lock files only, as CI builds it (#49).
+dotnet publish src/JiraAdoSync.Functions -c Release -o "$work/app" --nologo -v quiet -p:RestoreLockedMode=true
+dotnet "$work/app/JiraAdoSync.Functions.dll" --check-config "$config" ||
+  fail "$config is not a valid configuration (see above). Nothing was changed in Azure."
 
 account_type="$(az account show --query user.type -o tsv)" || fail "not logged in: run 'az login' first"
 if [[ -n "${DEPLOYER_OBJECT_ID:-}" ]]; then
@@ -97,9 +108,6 @@ has_secret() {
   grep -qx "$1" <<<"$existing"
 }
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-
 # Values are generated here and never printed. They go to Key Vault through a file, not on a command line that other
 # processes can read (#48). The Jira API token comes from the Jira service account later.
 generated_secret() {
@@ -124,9 +132,7 @@ if ! has_secret jira-api-token; then
   echo "  created jira-api-token as a placeholder: replace it with the token of the Jira service account"
 fi
 
-echo "Build and deploy the Function $app"
-# From the lock files only, as CI builds it (#49).
-dotnet publish src/JiraAdoSync.Functions -c Release -o "$work/app" --nologo -v quiet -p:RestoreLockedMode=true
+echo "Deploy the Function $app"
 (cd "$work/app" && zip -qr "$work/app.zip" .)
 az functionapp deployment source config-zip --resource-group "$resource_group" --name "$app" \
   --src "$work/app.zip" --output none
