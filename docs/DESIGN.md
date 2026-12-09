@@ -84,6 +84,11 @@ Table `SyncItems`, one row per linked pair:
 All four columns are required when a row is read. The three field hashes are optional: a row saved before they existed
 writes every field once and stores them then. Saves check the ETag, so a concurrent write is a conflict and is retried.
 
+Next to each pair, in the same partition, an index row with the row key `ado:<work item id>` and the column `JiraKey`
+points to the pair, so that an ADO delivery finds it with two point reads instead of a scan of the partition (#46). The
+index row is written in one transaction with the pair. A pair saved before the index existed is found by the partition
+query, and its next save writes the index row.
+
 ## 5. Sync flow
 
 1. Event arrives from one side (source).
