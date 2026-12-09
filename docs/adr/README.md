@@ -26,3 +26,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0015](0015-classify-permanent-target-failures.md) | Classify permanent failures of a write | Accepted |
 | [0016](0016-lease-pairs-and-keep-newer-target-changes.md) | Lease a pair while it is written, and keep newer changes on the target | Accepted |
 | [0017](0017-identity-based-storage-connection.md) | Identity-based storage connection | Accepted |
+| [0018](0018-keep-a-parked-jira-issue-parked.md) | Keep a parked Jira issue parked | Accepted |

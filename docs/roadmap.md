@@ -160,8 +160,8 @@ Each item brings its configuration, schema and loader validation along; nothing 
 - [ ] Iterations: Jira sprint to ADO iteration. Decision: by name or by a table in the configuration (DESIGN.md
   section 11)
 
-- [ ] Keep the Jira status when an ADO change of title or description arrives while the Jira issue is in an ignored
-  state. Today the write moves the issue out of that state (ADR 0012). Needs the last Jira status in `SyncItems`
+- [x] Keep the Jira status when an ADO change of title or description arrives while the Jira issue is in an ignored
+  state: the pair stores its last Jira status (`LastJiraStatus`, ADR 0018, #36)
 - - [ ] Status changes that need several Jira transitions: today a status without a direct transition from the current
   state throws, so the event is retried and ends in the poison queue
 

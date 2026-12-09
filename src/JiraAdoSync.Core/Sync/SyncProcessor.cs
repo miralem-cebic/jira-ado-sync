@@ -135,6 +135,7 @@ public sealed class SyncProcessor
             change.Source)
         {
             FieldHashes = apply.FieldHashes,
+            LastJiraStatus = apply.LastJiraStatus,
         };
 
         var saved = await _store.TrySaveAsync(mapping.Id, updated, leaseETag, cancellationToken).ConfigureAwait(false);
@@ -170,6 +171,7 @@ public sealed class SyncProcessor
         var pair = new SyncState(jiraKey, workItemId, create.Hash, change.Event.ChangedAt, Side.Jira)
         {
             FieldHashes = create.Item.FieldHashes(),
+            LastJiraStatus = create.LastJiraStatus,
         };
         if (await _store.TrySaveAsync(mapping.Id, pair, expectedETag: null, cancellationToken).ConfigureAwait(false))
         {

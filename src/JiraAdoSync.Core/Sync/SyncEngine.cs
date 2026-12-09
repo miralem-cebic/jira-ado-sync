@@ -30,8 +30,11 @@ public static class SyncEngine
         // 2. Translate the status into the canonical (Jira) vocabulary.
         //    A Jira event in an ignored state drops status from the canonical item, so title,
         //    description and assignee still flow and no ADO state is written (ADR 0012).
+        //    While the pair's Jira issue is parked in such a state, an ADO event carries no status either, so an ADO edit
+        //    of title or description does not move the issue out of the parked state (#36).
+        var parked = IsParked(evt, state, mapping);
         string? jiraStatus = null;
-        if (features.Status && !IsInIgnoredJiraState(evt, mapping))
+        if (features.Status && !IsInIgnoredJiraState(evt, mapping) && !parked)
         {
             jiraStatus = evt.Source == Side.Ado
                 ? mapping.ToJiraStatus(evt.Status ?? string.Empty)
@@ -58,7 +61,7 @@ public static class SyncEngine
             var workItemType = creation.WorkItemTypeFor(evt.IssueType);
             return workItemType is null
                 ? new SyncDecision.Skip(SkipReason.UnmappedIssueType)
-                : new SyncDecision.Create(item, hash, workItemType);
+                : new SyncDecision.Create(item, hash, workItemType) { LastJiraStatus = evt.Status };
         }
 
         if (state is not null)
@@ -89,8 +92,22 @@ public static class SyncEngine
         // 6. Write only the fields that changed since the last sync, so that an unchanged description keeps its
         //    formatting on the target (#28). The stored state still gets the hashes of the whole item.
         var fieldHashes = item.FieldHashes();
-        return new SyncDecision.Apply(ChangedFields(item, fieldHashes, state?.FieldHashes), hash, fieldHashes);
+        return new SyncDecision.Apply(ChangedFields(item, fieldHashes, state?.FieldHashes), hash, fieldHashes)
+        {
+            LastJiraStatus = LastJiraStatusAfter(evt, item, state),
+        };
     }
+
+    /// <summary>True for an ADO event while the pair's Jira issue sits in an ignored state (#36).</summary>
+    private static bool IsParked(SyncEvent evt, SyncState? state, ProjectMapping mapping) =>
+        evt.Source == Side.Ado && state?.LastJiraStatus is { } last && mapping.IsIgnoredJiraStatus(last);
+
+    /// <summary>
+    /// The Jira status of the pair after the sync: the status of a Jira event, the status written to Jira for an ADO
+    /// event, or the one before when an ADO event writes none (#36).
+    /// </summary>
+    private static string? LastJiraStatusAfter(SyncEvent evt, CanonicalItem item, SyncState? state) =>
+        evt.Source == Side.Jira ? evt.Status : item.JiraStatus ?? state?.LastJiraStatus;
 
     /// <summary>
     /// <paramref name="item"/> with every field that equals the last synced value set to null, which leaves it unchanged
