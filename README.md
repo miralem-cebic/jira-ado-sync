@@ -16,10 +16,11 @@ It is built as a DevOps tool for developers: a team installs it in its own Azure
 workflow run, configures it in one file, and runs it with the runbooks in this repository. The sync, its Azure
 resources and its deployment are all code here.
 
-> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) has started: a
-> first installation runs on Azure (Flex Consumption) and accepts signed deliveries. The Jira webhook, the Azure DevOps
-> service hook and the first linked pair come next. Nothing has been synced between real systems yet, and the project is
-> not production-ready. See the [roadmap](docs/roadmap.md).
+> **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) is under way: a
+> first installation runs on Azure (Flex Consumption), and its Azure DevOps side is connected. Against a real Azure
+> DevOps organization, signed Jira deliveries created a work item for a labelled issue, updated it, and the work item's
+> own echo ended as `EchoSuppressed`. The Jira side (service account and webhook) comes next; until then nothing has
+> been synced from or to a real Jira site. The project is not production-ready. See the [roadmap](docs/roadmap.md).
 
 ## Architecture
 
@@ -57,6 +58,10 @@ Changes arrive by webhook, not by polling ([ADR 0003](docs/adr/0003-receive-chan
 authenticate, store the raw body and enqueue it ([ADR 0004](docs/adr/0004-acknowledge-and-enqueue-deliveries.md)), so
 they answer quickly. The processor does the sync. Loop prevention (echo suppression and the hash check) and idempotent
 processing are described in [docs/DESIGN.md](docs/DESIGN.md), sections 5 to 7.
+
+Jira and Azure DevOps only hold connections to the Function: on the Jira side a webhook and a service account (and, for
+creating work items, the label button), on the Azure DevOps side service hooks and the Function's identity. Mappings,
+status rules, routing, creation and loop prevention live in the Function and its configuration.
 
 ## Goals
 
@@ -166,7 +171,8 @@ been checked against a real Jira delivery yet (Phase 2).
 ### Azure DevOps service hook
 
 1. In each mapped Azure DevOps project, open *Project settings*, *Service hooks*, and create a subscription of type
-   *Web Hooks*.
+   *Web Hooks*. Service hooks belong to a project; there is no subscription for the whole organization, so a new mapped
+   project needs its own two subscriptions.
 2. Choose the triggers *Work item created* and *Work item updated*.
 3. Set the URL to `https://<host>/api/webhooks/ado`, the authentication to *Basic*, and store
    the user and password in the settings named by `azureDevOps.webhookUserSetting` and
