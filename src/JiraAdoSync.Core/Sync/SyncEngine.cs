@@ -86,8 +86,27 @@ public static class SyncEngine
             }
         }
 
-        return new SyncDecision.Apply(item, hash);
+        // 6. Write only the fields that changed since the last sync, so that an unchanged description keeps its
+        //    formatting on the target (#28). The stored state still gets the hashes of the whole item.
+        var fieldHashes = item.FieldHashes();
+        return new SyncDecision.Apply(ChangedFields(item, fieldHashes, state?.FieldHashes), hash, fieldHashes);
     }
+
+    /// <summary>
+    /// <paramref name="item"/> with every field that equals the last synced value set to null, which leaves it unchanged
+    /// on the target. Without stored field hashes (a pair saved before they existed) every field is written.
+    /// </summary>
+    private static CanonicalItem ChangedFields(CanonicalItem item, FieldHashes current, FieldHashes? stored) =>
+        stored is null
+            ? item
+            : item with
+            {
+                Title = Same(current.Title, stored.Title) ? null : item.Title,
+                Description = Same(current.Description, stored.Description) ? null : item.Description,
+                JiraStatus = Same(current.Status, stored.Status) ? null : item.JiraStatus,
+            };
+
+    private static bool Same(string current, string stored) => string.Equals(current, stored, StringComparison.Ordinal);
 
     private static bool AsksForAWorkItem(SyncEvent evt, ProjectMapping mapping, [NotNullWhen(true)] out AdoCreation? creation)
     {

@@ -9,4 +9,11 @@ public sealed record SyncState(
     string AdoWorkItemId,
     string LastSyncedHash,
     DateTimeOffset LastChangedAt,
-    Side LastWriter);
+    Side LastWriter)
+{
+    /// <summary>
+    /// The hash of each synced field at the last sync, or null for a pair stored before field hashes existed. Without
+    /// them every field is written once (#28).
+    /// </summary>
+    public FieldHashes? FieldHashes { get; init; }
+}

@@ -38,10 +38,14 @@ public abstract record SyncDecision
     /// <param name="Reason">Why the change is not synced.</param>
     public sealed record Skip(SkipReason Reason) : SyncDecision;
 
-    /// <summary>The target must be written with <see cref="Item"/>. <see cref="Hash"/> becomes the new last synced hash.</summary>
-    /// <param name="Item">The field values to write to the target.</param>
-    /// <param name="Hash">Hash of <paramref name="Item"/>, to store as the last synced hash once the write succeeded.</param>
-    public sealed record Apply(CanonicalItem Item, string Hash) : SyncDecision;
+    /// <summary>
+    /// The target must be written with <see cref="Item"/>: the fields that changed since the last sync, the others null
+    /// (#28). <see cref="Hash"/> and <see cref="FieldHashes"/> describe the whole item and become the new stored state.
+    /// </summary>
+    /// <param name="Item">The field values to write to the target. A null field is left unchanged.</param>
+    /// <param name="Hash">Hash of the whole item, to store as the last synced hash once the write succeeded.</param>
+    /// <param name="FieldHashes">The hash of each field of the whole item, stored with <paramref name="Hash"/>.</param>
+    public sealed record Apply(CanonicalItem Item, string Hash, FieldHashes FieldHashes) : SyncDecision;
 
     /// <summary>
     /// The Jira issue has no pair and asks for one: the ADO work item must be created with <see cref="Item"/>

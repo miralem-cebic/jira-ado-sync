@@ -74,8 +74,10 @@ Table `SyncItems`, one row per linked pair:
 | `LastChangedAt` | Time of the last synced change, used by the last write wins policy |
 | `LastWriter` | `jira` or `ado`, the side that last wrote |
 | `LastSyncedHash` | Hash of the synced field set at last sync (see loop prevention) |
+| `TitleHash`, `DescriptionHash`, `StatusHash` | Hash of each synced field at last sync; only the fields whose hash changed are written |
 
-All four columns are required when a row is read. Saves check the ETag, so a concurrent write is a conflict and is retried.
+All four columns are required when a row is read. The three field hashes are optional: a row saved before they existed
+writes every field once and stores them then. Saves check the ETag, so a concurrent write is a conflict and is retried.
 
 ## 5. Sync flow
 
@@ -91,6 +93,10 @@ Two safeguards, both required:
 
 1. **Echo suppression via the sync identity.** Writes made by this function use a dedicated service account (Jira) and a dedicated identity (ADO). Events whose actor is that identity are dropped. This includes the events of a work item the sync created; if the identity does not match, the hash of the stored pair stops them, or they find no pair yet (ADR 0013).
 2. **Hash check.** If the resulting synced field set equals `LastSyncedHash`, no write is issued. This catches races and duplicate deliveries.
+
+Only the fields that changed since the last sync are written, by their field hashes, so that a title change does not
+replace the formatted description on the other side. The stored `LastSyncedHash` still covers the whole item, and an
+unchanged field still holds the value of its stored hash on the target, so the echo of a partial write matches it.
 
 Webhooks can be delivered more than once, so processing is idempotent by design.
 
