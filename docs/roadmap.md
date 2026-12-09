@@ -135,9 +135,8 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
   work item, a change updated it, the same delivery again ended as `NoChange`, the work item's echo as
   `EchoSuppressed`, an older ADO change as `StaleEvent`, and a lost pair was found again by its tag. Open: ADO to Jira,
   which needs the Jira service account
-- [ ] Two Jira projects mapped to the same ADO project: an ADO delivery goes to the first mapping with that project, so
-  the ADO to Jira direction of the second mapping finds no pair. Either the loader rejects it, or the processor looks the
-  work item up across the mappings of the project
+- [x] Two Jira projects mapped to the same ADO project: an ADO delivery goes to the mapping whose pair holds the work
+  item, looked up across the mappings of the project (#34)
 - [x] SBOM for the released Function (baseline rule SEC-002): `scripts/sbom.sh` writes CycloneDX JSON of
   `JiraAdoSync.Functions`, the release attaches it, CI writes it on every change
 - [ ] Release 0.1.0

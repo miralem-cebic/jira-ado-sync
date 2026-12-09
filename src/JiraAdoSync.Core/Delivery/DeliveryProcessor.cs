@@ -73,11 +73,14 @@ public sealed class DeliveryProcessor
             return new DeliveryOutcome.Dropped(DropReason.UnsupportedEvent);
         }
 
-        var mapping = FindMapping(message.Source, parsed.ProjectName);
-        if (mapping is null)
+        var candidates = FindMappings(message.Source, parsed.ProjectName);
+        if (candidates.Count == 0)
         {
             return new DeliveryOutcome.Dropped(DropReason.UnmappedProject);
         }
+
+        // Several Jira projects can share one ADO project: the pair that holds the work item decides (#34).
+        var mapping = await _sync.MappingForAsync(parsed.Change, candidates, cancellationToken).ConfigureAwait(false);
 
         SyncOutcome outcome;
         try
@@ -129,9 +132,10 @@ public sealed class DeliveryProcessor
             : new Parsed(new SourceChange(Side.Ado, change.WorkItemId, change.Event), change.ProjectName);
     }
 
-    private ProjectMapping? FindMapping(Side source, string projectName) => source == Side.Jira
-        ? _mappings.FirstOrDefault(mapping => string.Equals(mapping.JiraProject, projectName, StringComparison.Ordinal))
-        : _mappings.FirstOrDefault(mapping => string.Equals(mapping.AdoProject, projectName, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The mappings of the change's project: one for a Jira project, one or more for an ADO project (#34).</summary>
+    private List<ProjectMapping> FindMappings(Side source, string projectName) => source == Side.Jira
+        ? _mappings.Where(mapping => string.Equals(mapping.JiraProject, projectName, StringComparison.Ordinal)).ToList()
+        : _mappings.Where(mapping => string.Equals(mapping.AdoProject, projectName, StringComparison.OrdinalIgnoreCase)).ToList();
 
     private sealed record Parsed(SourceChange Change, string ProjectName);
 }
