@@ -24,7 +24,7 @@
     "title": true,
     "description": true,
     "status": true,
-    "assignee": true
+    "assignee": false
   },
 
   "projectMappings": [

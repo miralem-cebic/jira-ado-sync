@@ -144,10 +144,10 @@ standard input); `scripts/deploy-azure.sh` runs it before it changes anything in
 | `azureDevOps.serviceIdentity` | Unique name of the identity the sync writes to Azure DevOps as: the part in angle brackets of `revisedBy.name` in a delivery (for a managed identity a GUID). Its own changes are not echoed back |
 | `azureDevOps.webhookUserSetting`, `azureDevOps.webhookPasswordSetting` | Names of the app settings with the basic-auth credentials of the service hook |
 | `conflictPolicy` | `lastWriteWins` |
-| `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true` |
+| `features` | `title`, `description`, `status`, `assignee`. Each defaults to `true`. `assignee` is reserved and has no effect yet: assignees are not synced until Jira accountIds can be mapped to ADO identities |
 | `projectMappings[]` | `jiraProject`, `adoProject`, `areaPath` and a one-to-one `statusMap`. Unmapped statuses are not synced |
 | `projectMappings[].createInAdo` | Optional. `jiraLabel` and `workItemTypes` (Jira issue type to ADO work item type): a Jira issue without a pair that carries the label gets its ADO work item ([ADR 0013](docs/adr/0013-create-ado-work-items-for-labelled-jira-issues.md)) |
-| `projectMappings[].ignoreJiraStates` | Optional. Jira statuses without an ADO counterpart, such as `On Hold`: title, description and assignee still sync, the state does not, in either direction ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)) |
+| `projectMappings[].ignoreJiraStates` | Optional. Jira statuses without an ADO counterpart, such as `On Hold`: title and description still sync, the state does not, in either direction ([ADR 0012](docs/adr/0012-tolerate-unmapped-jira-states.md)) |
 
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
 or from Azure Key Vault.

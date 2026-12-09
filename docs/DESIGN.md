@@ -125,7 +125,7 @@ See `config/config.example.json`. Key points:
   work item (#34).
 - `statusMap` maps Jira status names to ADO states. Workflows differ between teams, so this is always explicit. Unmapped statuses are logged and not synced.
 - `createInAdo` creates the ADO work item for a Jira issue without a pair that carries `jiraLabel`, with the work item type that `workItemTypes` maps the issue type to (ADR 0013). The label gates creation only.
-- `ignoreJiraStates` lists Jira statuses that have no ADO counterpart. While an issue sits in one of them, title, description and assignee sync, the state does not, in either direction (ADR 0012). A status is in `statusMap` or on this list, never both.
+- `ignoreJiraStates` lists Jira statuses that have no ADO counterpart. While an issue sits in one of them, title and description sync, the state does not, in either direction (ADR 0012). A status is in `statusMap` or on this list, never both.
 - `linkTypeMap` maps Jira link types to ADO link types. Unmapped links are skipped.
 - `features` toggles each synced field.
 
