@@ -49,7 +49,10 @@ Components:
 
 - **Jira webhook receiver:** HTTP-triggered function. Reads at most 2 MiB (ADR 0009), authenticates the request, stores the raw delivery in Blob Storage
   and enqueues it, then answers `202` (ADR 0004; the other codes are in ADR 0007). Changes arrive by webhook, not by polling (ADR 0003).
-- **ADO service hook receiver:** HTTP-triggered function, same pattern.
+- **ADO service hook receiver:** HTTP-triggered function, same pattern. Its basic credentials travel in a header, so
+  they are checked before the body is read; a request without them gets `401` without reading up to 2 MiB. The
+  credentials are compared as SHA-256 hashes in constant time, so the timing shows neither their content nor their
+  length.
 - **Processor:** queue-triggered function. Reads the stored delivery, parses it and runs the sync processor. A failure
   that can succeed later is thrown, so the queue retries it (ADR 0004).
 - **Sync engine:** pure logic that maps a source change to a target change using the config. It has no direct dependency on either API, which makes it testable.

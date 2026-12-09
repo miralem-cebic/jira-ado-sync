@@ -66,6 +66,17 @@ public sealed class WebhookReceiver
         return ReceiveResult.Accepted;
     }
 
+    /// <summary>
+    /// Checks what can be checked before the body is read: the basic credentials of an ADO delivery, which travel in a
+    /// header. A Jira delivery is signed over its body, so it passes here and is checked in <see cref="ReceiveAsync"/>
+    /// (#43).
+    /// </summary>
+    /// <param name="source">The endpoint the delivery arrived at.</param>
+    /// <param name="authorizationHeader">The <c>Authorization</c> header, or null.</param>
+    public bool MayReadBody(Side source, string? authorizationHeader) =>
+        source != Side.Ado
+        || WebhookAuthenticator.IsValidBasicAuthorization(authorizationHeader, _secrets.AdoUserName, _secrets.AdoPassword);
+
     private bool IsAuthentic(WebhookRequest request) => request.Source switch
     {
         Side.Jira => WebhookAuthenticator.IsValidJiraSignature(request.Body.Span, request.SignatureHeader, _secrets.JiraSecret),

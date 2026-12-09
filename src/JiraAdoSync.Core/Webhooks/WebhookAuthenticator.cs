@@ -51,7 +51,8 @@ public static class WebhookAuthenticator
 
     /// <summary>
     /// Checks an ADO service hook request: the Authorization header must carry basic credentials that match the configured
-    /// user name and password. Both comparisons run in constant time, and both always run.
+    /// user name and password. Both comparisons run in constant time over SHA-256 hashes, so neither the content nor the
+    /// length of the expected values shows in the timing, and both always run.
     /// </summary>
     /// <param name="authorizationHeader">The Authorization header value, or null when it is missing.</param>
     /// <param name="expectedUserName">The user name configured in the service hook.</param>
@@ -84,9 +85,22 @@ public static class WebhookAuthenticator
         var user = decoded.AsSpan(0, colon);
         var password = decoded.AsSpan(colon + 1, written - colon - 1);
 
-        var userMatches = CryptographicOperations.FixedTimeEquals(user, Encoding.UTF8.GetBytes(expectedUserName));
-        var passwordMatches = CryptographicOperations.FixedTimeEquals(password, Encoding.UTF8.GetBytes(expectedPassword));
+        var userMatches = HashesMatch(user, Encoding.UTF8.GetBytes(expectedUserName));
+        var passwordMatches = HashesMatch(password, Encoding.UTF8.GetBytes(expectedPassword));
         return userMatches & passwordMatches;
+    }
+
+    /// <summary>
+    /// Compares the SHA-256 of both values in constant time. FixedTimeEquals returns at once for spans of different
+    /// length, which would tell the length of the expected value; the hashes always have the same length (#44).
+    /// </summary>
+    private static bool HashesMatch(ReadOnlySpan<byte> provided, ReadOnlySpan<byte> expected)
+    {
+        Span<byte> providedHash = stackalloc byte[Sha256Bytes];
+        Span<byte> expectedHash = stackalloc byte[Sha256Bytes];
+        SHA256.HashData(provided, providedHash);
+        SHA256.HashData(expected, expectedHash);
+        return CryptographicOperations.FixedTimeEquals(providedHash, expectedHash);
     }
 
     /// <summary>Decodes exactly <c>destination.Length</c> bytes of hex. Returns false for any other input, and never throws.</summary>
