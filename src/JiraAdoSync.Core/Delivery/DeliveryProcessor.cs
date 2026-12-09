@@ -82,6 +82,14 @@ public sealed class DeliveryProcessor
         // Several Jira projects can share one ADO project: the pair that holds the work item decides (#34).
         var mapping = await _sync.MappingForAsync(parsed.Change, candidates, cancellationToken).ConfigureAwait(false);
 
+        // A Jira issue moved from a mapped project takes its pair along or releases it (#42).
+        if (parsed.Change.Event.MovedFromKey is { } oldKey
+            && FindMappings(Side.Jira, ProjectOf(oldKey)).FirstOrDefault() is { } oldMapping
+            && !await _sync.MoveAsync(oldMapping, oldKey, mapping, parsed.Change.SourceItemId, cancellationToken).ConfigureAwait(false))
+        {
+            return new DeliveryOutcome.RetryLater(parsed.Change.SourceItemId);
+        }
+
         SyncOutcome outcome;
         try
         {
@@ -130,6 +138,13 @@ public sealed class DeliveryProcessor
         return change is null
             ? null
             : new Parsed(new SourceChange(Side.Ado, change.WorkItemId, change.Event), change.ProjectName);
+    }
+
+    /// <summary>The project key of a Jira issue key: the part before the last hyphen.</summary>
+    private static string ProjectOf(string issueKey)
+    {
+        var hyphen = issueKey.LastIndexOf('-');
+        return hyphen > 0 ? issueKey[..hyphen] : issueKey;
     }
 
     /// <summary>The mappings of the change's project: one for a Jira project, one or more for an ADO project (#34).</summary>

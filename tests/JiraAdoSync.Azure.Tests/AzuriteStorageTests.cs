@@ -243,6 +243,26 @@ public class AzuriteStorageTests : IAsyncLifetime
         Assert.Null((await store.FindByJiraKeyAsync("proj", "PROJ-7", cancellationToken))!.LeasedUntil);
     }
 
+    [Fact]
+    public async Task ADeletedPairTakesItsIndexRowWithItAndNeedsTheCurrentETag()
+    {
+        // A moved Jira issue releases or re-keys its pair (#42).
+        SkipWithoutStorage();
+        var store = new TableSyncStateStore(_table!);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var state = new SyncState("PROJ-8", "93", "hash-1", T0, Side.Jira);
+        await store.TrySaveAsync("proj", state, null, cancellationToken);
+        var read = await store.FindByJiraKeyAsync("proj", "PROJ-8", cancellationToken);
+        await store.TrySaveAsync("proj", state with { LastSyncedHash = "hash-2" }, read!.ETag, cancellationToken);
+
+        Assert.False(await store.TryDeleteAsync("proj", read, cancellationToken));
+
+        var current = await store.FindByJiraKeyAsync("proj", "PROJ-8", cancellationToken);
+        Assert.True(await store.TryDeleteAsync("proj", current!, cancellationToken));
+        Assert.Null(await store.FindByJiraKeyAsync("proj", "PROJ-8", cancellationToken));
+        Assert.False((await _table!.GetEntityIfExistsAsync<TableEntity>("proj", "ado:93", cancellationToken: cancellationToken)).HasValue);
+    }
+
     private void SkipWithoutStorage()
     {
         if (_connection is null)

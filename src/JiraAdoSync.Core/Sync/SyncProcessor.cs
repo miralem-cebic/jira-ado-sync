@@ -70,6 +70,44 @@ public sealed class SyncProcessor
         return candidates[0];
     }
 
+    /// <summary>
+    /// Follows a Jira issue that moved from <paramref name="oldKey"/> in <paramref name="oldMapping"/> to
+    /// <paramref name="newKey"/> in <paramref name="newMapping"/> (#42). Within the same ADO project the pair moves with
+    /// it, so that no second work item is created. Into another ADO project the old pair is released: Jira still answers
+    /// to the old key, and two work items must not write to one issue. A labelled issue then gets its work item in the new
+    /// project. Returns false when the old pair changed meanwhile; the caller retries.
+    /// </summary>
+    /// <param name="oldMapping">The mapping of the project the issue left.</param>
+    /// <param name="oldKey">The key the issue had there.</param>
+    /// <param name="newMapping">The mapping of the project the issue is in now.</param>
+    /// <param name="newKey">The key the issue has now.</param>
+    /// <param name="cancellationToken">Cancels the move.</param>
+    public async Task<bool> MoveAsync(
+        ProjectMapping oldMapping,
+        string oldKey,
+        ProjectMapping newMapping,
+        string newKey,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(oldMapping);
+        ArgumentNullException.ThrowIfNull(newMapping);
+
+        var old = await _store.FindByJiraKeyAsync(oldMapping.Id, oldKey, cancellationToken).ConfigureAwait(false);
+        if (old is null)
+        {
+            return true;
+        }
+
+        if (string.Equals(oldMapping.AdoProject, newMapping.AdoProject, StringComparison.OrdinalIgnoreCase))
+        {
+            // A row for the new key may exist from an earlier attempt of this move; then it stays.
+            await _store.TrySaveAsync(newMapping.Id, old.State with { JiraKey = newKey }, expectedETag: null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return await _store.TryDeleteAsync(oldMapping.Id, old, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Processes one change. Safe to call again for the same change: a repeat is skipped as <see cref="SkipReason.NoChange"/>.</summary>
     /// <param name="change">The change and the id of its item on the source side.</param>
     /// <param name="mapping">The project mapping the item belongs to.</param>

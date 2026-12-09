@@ -148,6 +148,18 @@ internal sealed class InMemorySyncStateStore : ISyncStateStore
         return Task.FromResult<string?>(Etag(row.Version + 1));
     }
 
+    public Task<bool> TryDeleteAsync(string mappingId, StoredSyncState stored, CancellationToken cancellationToken)
+    {
+        var key = Key(mappingId, stored.State.JiraKey);
+        if (!Matches(key, stored.ETag, out _))
+        {
+            return Task.FromResult(false);
+        }
+
+        _rows.Remove(key);
+        return Task.FromResult(true);
+    }
+
     public SyncState? Get(string mappingId, string jiraKey) =>
         _rows.TryGetValue(Key(mappingId, jiraKey), out var row) ? row.State : null;
 
