@@ -3,7 +3,10 @@ namespace JiraAdoSync.Functions;
 /// <summary>The names of the app settings the host reads. The storage resource names are in <c>StorageNames</c>.</summary>
 public static class SyncNames
 {
-    /// <summary>The app setting with the storage connection. The Functions runtime uses the same one for its triggers.</summary>
+    /// <summary>
+    /// The storage connection of the host and of the runtime's triggers: a connection string, or with the suffix
+    /// <c>__accountName</c> the account for access with the managed identity (#38, <c>StorageConnection</c>).
+    /// </summary>
     public const string StorageConnectionSetting = "AzureWebJobsStorage";
 
     /// <summary>

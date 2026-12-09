@@ -1,6 +1,4 @@
-using Azure.Data.Tables;
 using Azure.Identity;
-using Azure.Storage.Blobs;
 using JiraAdoSync.Adapters;
 using JiraAdoSync.Azure;
 using JiraAdoSync.Core.Delivery;
@@ -25,8 +23,7 @@ public static class SyncHostRegistration
         ArgumentNullException.ThrowIfNull(services);
 
         var configJson = ReadConfiguration(Environment.GetEnvironmentVariable, File.ReadAllText, AppContext.BaseDirectory);
-        var storage = Environment.GetEnvironmentVariable(SyncNames.StorageConnectionSetting)
-            ?? throw new InvalidOperationException($"The app setting {SyncNames.StorageConnectionSetting} is not set.");
+        var storage = StorageConnection.FromSettings(Environment.GetEnvironmentVariable, ManagedIdentity());
 
         Register(services, configJson, Environment.GetEnvironmentVariable, storage);
     }
@@ -37,7 +34,10 @@ public static class SyncHostRegistration
     /// time at the first call and can pick another identity; then echo suppression by identity no longer matches. Local
     /// runs use authMode "pat" (docs/running-locally.md).
     /// </summary>
-    public static global::Azure.Core.TokenCredential AdoCredential() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
+    public static global::Azure.Core.TokenCredential AdoCredential() => ManagedIdentity();
+
+    /// <summary>The Function's system-assigned managed identity, for Azure DevOps and for storage without a connection string (#38).</summary>
+    public static global::Azure.Core.TokenCredential ManagedIdentity() => new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned);
 
     /// <summary>
     /// Returns the configuration JSON (ADR 0014): the app setting <see cref="SyncNames.ConfigJsonSetting"/> when it is
@@ -69,32 +69,32 @@ public static class SyncHostRegistration
     /// <param name="services">The service collection to fill.</param>
     /// <param name="configJson">The content of the configuration file.</param>
     /// <param name="readSetting">Reads an app setting or environment variable by name.</param>
-    /// <param name="storageConnection">The storage connection string.</param>
-    public static void Register(IServiceCollection services, string configJson, Func<string, string?> readSetting, string storageConnection)
+    /// <param name="storage">The connection to the storage account: a connection string or the managed identity (#38).</param>
+    public static void Register(IServiceCollection services, string configJson, Func<string, string?> readSetting, StorageConnection storage)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configJson);
         ArgumentNullException.ThrowIfNull(readSetting);
-        ArgumentException.ThrowIfNullOrEmpty(storageConnection);
+        ArgumentNullException.ThrowIfNull(storage);
 
         var settings = SyncHostConfiguration.Load(configJson, readSetting);
-        var storage = storageConnection;
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(settings.WebhookSecrets);
         services.AddSingleton(settings.Identities);
         services.AddSingleton(settings.Config.ProjectMappings);
         services.AddSingleton<IRawDeliveryStore>(_ => new BlobRawDeliveryStore(
-            new BlobContainerClient(storage, StorageNames.RawDeliveryContainer)));
+            storage.Container(StorageNames.RawDeliveryContainer)));
         services.AddSingleton<IDeliveryDispatcher>(_ => new StorageQueueDispatcher(
-            StorageClients.CreateDeliveryQueue(storage, StorageNames.DeliveryQueue)));
+            storage.Queue(StorageNames.DeliveryQueue)));
         services.AddSingleton<IDeliveryParking>(_ => new StorageQueueParking(
-            StorageClients.CreateDeliveryQueue(storage, StorageNames.PoisonQueue)));
+            storage.Queue(StorageNames.PoisonQueue)));
         services.AddSingleton<ISyncStateStore>(_ => new TableSyncStateStore(
-            new TableClient(storage, StorageNames.SyncItemsTable)));
+            storage.Table(StorageNames.SyncItemsTable)));
         services.AddSingleton<WebhookReceiver>();
         services.AddTransient<SyncProcessor>();
         services.AddTransient<DeliveryProcessor>();
+        services.AddSingleton(storage);
         services.AddHostedService<StorageResourcesInitializer>();
 
         services.AddHttpClient<IJiraClient, JiraClient>(client => client.BaseAddress = settings.Config.Jira.SiteUrl)

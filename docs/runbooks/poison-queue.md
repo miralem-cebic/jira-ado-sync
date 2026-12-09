@@ -31,10 +31,14 @@ synced by hand, and the message stays in the poison queue until then.
 ## 3. Replay
 
     python3 -m venv .venv-replay && .venv-replay/bin/pip install -r scripts/requirements-replay.txt
-    read -rs AZURE_STORAGE_CONNECTION_STRING && export AZURE_STORAGE_CONNECTION_STRING
+    az login
+    export AZURE_STORAGE_ACCOUNT_NAME=<storage account>
     .venv-replay/bin/python scripts/replay-poison.py --dry-run
     .venv-replay/bin/python scripts/replay-poison.py
-    unset AZURE_STORAGE_CONNECTION_STRING
+
+Without shared keys (ADR 0017) the script signs in with your Entra ID account, which needs Storage Queue Data
+Contributor and Storage Blob Data Reader on the account. An account with keys can use a connection string instead:
+`read -rs AZURE_STORAGE_CONNECTION_STRING && export AZURE_STORAGE_CONNECTION_STRING`.
 
 The script lists the messages of the poison queue. A message whose body is missing stays in the poison queue and is
 reported. Every other message is sent to `sync-deliveries`, and then it is deleted from the poison queue. The processor

@@ -150,7 +150,8 @@ a change in the portal needs no new package. The loader rejects unknown properti
 Secrets never go into this file. It names the setting that holds each secret, and the value comes from the app settings
 or from Azure Key Vault.
 
-The host reads these settings at startup: `AzureWebJobsStorage` (the storage connection string), `SYNC_CONFIG_JSON` or
+The host reads these settings at startup: `AzureWebJobsStorage` (a storage connection string) or
+`AzureWebJobsStorage__accountName` (the account, reached with the managed identity, ADR 0017), `SYNC_CONFIG_JSON` or
 `SYNC_CONFIG_PATH` when set, the setting names above, and the PAT setting when `authMode` is `pat`.
 
 ### Jira webhook
@@ -215,7 +216,7 @@ From then on the pair syncs in both directions, with or without the label. Chang
 | Resource | Notes |
 |---|---|
 | Function App | Flex Consumption plan, Linux, .NET 10 isolated worker, HTTPS only, system-assigned managed identity |
-| Storage account | `AzureWebJobsStorage` as a connection string: the blob container `raw-deliveries`, the queue `sync-deliveries` and the table `SyncItems`, which the host creates at startup. A lifecycle rule deletes raw deliveries after seven days. The poison queue `sync-deliveries-poison` appears when a message reaches it |
+| Storage account | `AzureWebJobsStorage__accountName`, reached with the Function's managed identity; shared keys are off (ADR 0017): the blob container `raw-deliveries`, the queue `sync-deliveries` and the table `SyncItems`, which the host creates at startup. A lifecycle rule deletes raw deliveries after seven days. The poison queue `sync-deliveries-poison` appears when a message reaches it |
 | Key Vault | The Jira API token, the Jira webhook secret and the service hook credentials. The app settings reference them |
 | Application Insights | The host's log lines |
 
@@ -223,7 +224,9 @@ Every deployment ends with two requests: an unsigned delivery must get `401`, a 
 that the Function reads its secrets from Key Vault. Do not run the smoke script against a deployed host: it sends a
 signed delivery for `PROJ-1`.
 
-Access to storage with the managed identity is not implemented yet, so the storage account allows shared key access.
+The template turns shared key access off: the Function reaches storage with its managed identity and three data roles
+(ADR 0017). An installation with a connection string in `AzureWebJobsStorage` keeps working; `docs/deployment.md`
+describes how to switch it.
 
 ## Operations
 
@@ -239,7 +242,7 @@ Access to storage with the managed identity is not implemented yet, so the stora
 
   ```bash
   pip install -r scripts/requirements-replay.txt
-  read -rs AZURE_STORAGE_CONNECTION_STRING && export AZURE_STORAGE_CONNECTION_STRING
+  az login && export AZURE_STORAGE_ACCOUNT_NAME=<storage account>   # or AZURE_STORAGE_CONNECTION_STRING
   python3 scripts/replay-poison.py --dry-run
   ```
 

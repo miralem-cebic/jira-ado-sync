@@ -50,6 +50,7 @@ needs the two packages below, pinned in `scripts/requirements-replay.txt`.
 |---|---|---|---|
 | `azure-storage-queue` 12.14.1 | Reads and sends the messages of the poison queue in `scripts/replay-poison.py` (ADR 0010) | The REST API directly: rejected, the SDK does the signing and the Base64 encoding of the queue trigger | MIT |
 | `azure-storage-blob` 12.24.0 | Checks that the raw body of a poison message still exists (ADR 0010) | The REST API directly, as above | MIT |
+| `azure-identity` 1.27.1 | Signs the replay in with the operator's Entra ID account when the storage account allows no shared keys (ADR 0017) | `az storage` with `--auth-mode login` per message: rejected, the script would lose the Base64 handling and the body check | MIT |
 
 ## Infrastructure and deployment (not shipped)
 

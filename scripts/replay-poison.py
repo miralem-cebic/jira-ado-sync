@@ -5,11 +5,14 @@ Moves the messages of the poison queue back to the delivery queue (ADR 0010, doc
 A message whose raw body is missing in the raw-deliveries container cannot be replayed. It stays in the poison queue and
 is reported. The messages are read with the same Base64 encoding that the Functions queue trigger uses.
 
-Usage:
+Usage, with the account and your Entra ID sign-in (az login), when the account allows no shared keys (ADR 0017):
+    AZURE_STORAGE_ACCOUNT_NAME="<account>" python3 scripts/replay-poison.py [--dry-run] [--limit 32]
+
+or with a connection string:
     AZURE_STORAGE_CONNECTION_STRING="<storage connection string>" python3 scripts/replay-poison.py [--dry-run] [--limit 32]
 
-The connection string comes from the environment, so that it stays off the command line, where other processes and the
-shell history can read it.
+Both come from the environment, so that they stay off the command line, where other processes and the shell history can
+read them. The sign-in needs Storage Queue Data Contributor and Storage Blob Data Reader on the account.
 """
 
 import argparse
@@ -25,18 +28,30 @@ DELIVERY_QUEUE = "sync-deliveries"
 RAW_CONTAINER = "raw-deliveries"
 
 
-def queue(connection_string: str, name: str) -> QueueClient:
-    return QueueClient.from_connection_string(
-        connection_string,
-        name,
-        message_encode_policy=TextBase64EncodePolicy(),
-        message_decode_policy=TextBase64DecodePolicy(),
-    )
+class Storage:
+    """The storage account, reached with a connection string or with the Entra ID sign-in."""
 
+    def __init__(self, connection_string: str | None, account: str | None):
+        self.connection_string = connection_string
+        self.account = account
+        self.credential = None
+        if not connection_string:
+            from azure.identity import DefaultAzureCredential  # only needed without a connection string
 
-def body_exists(connection_string: str, blob_name: str) -> bool:
-    blob = BlobClient.from_connection_string(connection_string, RAW_CONTAINER, blob_name)
-    return blob.exists()
+            self.credential = DefaultAzureCredential()
+
+    def queue(self, name: str) -> QueueClient:
+        policies = {"message_encode_policy": TextBase64EncodePolicy(), "message_decode_policy": TextBase64DecodePolicy()}
+        if self.connection_string:
+            return QueueClient.from_connection_string(self.connection_string, name, **policies)
+        return QueueClient(f"https://{self.account}.queue.core.windows.net", name, credential=self.credential, **policies)
+
+    def body_exists(self, blob_name: str) -> bool:
+        if self.connection_string:
+            blob = BlobClient.from_connection_string(self.connection_string, RAW_CONTAINER, blob_name)
+        else:
+            blob = BlobClient(f"https://{self.account}.blob.core.windows.net", RAW_CONTAINER, blob_name, credential=self.credential)
+        return blob.exists()
 
 
 def main() -> int:
@@ -47,11 +62,13 @@ def main() -> int:
     if not 1 <= args.limit <= 32:
         parser.error("--limit must be between 1 and 32")
     connection_string = os.environ.get("AZURE_STORAGE_CONNECTION_STRING")
-    if not connection_string:
-        parser.error("set AZURE_STORAGE_CONNECTION_STRING to the storage connection string")
+    account = os.environ.get("AZURE_STORAGE_ACCOUNT_NAME")
+    if not connection_string and not account:
+        parser.error("set AZURE_STORAGE_ACCOUNT_NAME (with az login) or AZURE_STORAGE_CONNECTION_STRING")
 
-    poison = queue(connection_string, POISON_QUEUE)
-    delivery = queue(connection_string, DELIVERY_QUEUE)
+    storage = Storage(connection_string, account)
+    poison = storage.queue(POISON_QUEUE)
+    delivery = storage.queue(DELIVERY_QUEUE)
 
     # A dry run only peeks. Receiving would hide the messages for the visibility timeout, and a real run started right
     # after would find nothing.
@@ -72,7 +89,7 @@ def main() -> int:
             missing += 1
             continue
 
-        if not body_exists(connection_string, blob_name):
+        if not storage.body_exists(blob_name):
             print(f"{source} {blob_name}: body is gone, left in the poison queue")
             missing += 1
             continue

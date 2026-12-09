@@ -184,7 +184,8 @@ run alongside the phases.
   placeholder or a cut-off paste is found before the upload and not by a host that does not start
 - [ ] Release package: the release workflow builds the Function package next to its SBOM, and a deployment uses a
   released package instead of building from a checkout
-- [ ] Identity-based access to storage, so the storage account no longer needs shared keys (ADR 0008, ADR 0011)
+- [x] Identity-based access to storage, so the storage account no longer needs shared keys (ADR 0008, ADR 0011,
+  ADR 0017)
 - [ ] Bootstrap for the deploy identity of the workflow (app registration, federated credential, roles), today a list
   of commands in [deployment.md](deployment.md)
 
