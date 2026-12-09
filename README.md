@@ -177,6 +177,8 @@ been checked against a real Jira delivery yet (Phase 2).
 3. Set the URL to `https://<host>/api/webhooks/ado`, the authentication to *Basic*, and store
    the user and password in the settings named by `azureDevOps.webhookUserSetting` and
    `azureDevOps.webhookPasswordSetting`. Basic authentication must use HTTPS.
+4. Leave *Resource details to send* at *All*. With less, a delivery leaves out the fields that did not change, and the
+   sync cannot tell an empty description from a missing one; it then leaves the description unchanged.
 
 ### Azure DevOps identity
 

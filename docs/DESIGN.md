@@ -85,6 +85,12 @@ All four columns are required when a row is read. Saves check the ETag, so a con
 4. Apply the status and field mapping from the config to the target.
 5. Write to the target and record the new `LastSyncedHash`, `LastWriterSystem`, and version.
 
+Unknown and empty values: a field the delivery does not carry is unknown (null) and is not written. A title is never
+empty on either side, so a blank title is unknown too. An empty description is known: Jira sends `description: null`,
+Azure DevOps leaves the field out of the full state or sends a change without `newValue`. It is written as an empty
+value, so clearing a description syncs. The hash treats null and empty alike. A parser returns null for a delivery whose
+`timestamp` or `rev` is not a usable number, and never throws for a body that is JSON.
+
 ## 6. Loop prevention
 
 Two safeguards, both required:
