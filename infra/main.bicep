@@ -332,8 +332,8 @@ var alerts = [
   {
     name: 'poison-queue'
     severity: 1
-    description: 'A delivery failed ten times and moved to sync-deliveries-poison. Runbook: docs/runbooks/poison-queue.md.'
-    query: 'traces | where message has "MaxDequeueCount" and message has "sync-deliveries-poison"'
+    description: 'A delivery moved to sync-deliveries-poison: refused by Jira or Azure DevOps (parked at once, ADR 0015) or failed ten times. Runbook: docs/runbooks/poison-queue.md.'
+    query: 'traces | where (message has "MaxDequeueCount" and message has "sync-deliveries-poison") or message has "parked in the poison queue"'
   }
   {
     name: 'processing-failures'
