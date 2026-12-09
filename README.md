@@ -127,6 +127,8 @@ validate it against [config/config.schema.json](config/config.schema.json). The 
 `SYNC_CONFIG_JSON` when that is set, otherwise from the file that `SYNC_CONFIG_PATH` names, otherwise from `config.json`
 next to the app ([ADR 0014](docs/adr/0014-configuration-from-an-app-setting.md)). In Azure the app setting is the way:
 a change in the portal needs no new package. The loader rejects unknown properties and reports every error at once.
+Check a configuration before it is applied with `dotnet JiraAdoSync.Functions.dll --check-config <file>` (or `-` for
+standard input); `scripts/deploy-azure.sh` runs it before it changes anything in Azure.
 
 | Key | Meaning |
 |---|---|
@@ -231,7 +233,8 @@ describes how to switch it.
 ## Operations
 
 - **Logs.** The host writes one line when a delivery is answered and one when it is processed. Each line carries the
-  source, the item, the blob name and the decision. Bodies and secrets are never logged.
+  source, the item, the blob name and the decision. Bodies and secrets are never logged. When Jira or Azure DevOps
+  refuse a write, the error says why: their error message, at most 300 characters, without e-mail addresses (#47).
 - **Responses.** `202` when the delivery is stored and queued, `401` for a missing or wrong credential, `400` when the body
   is not JSON, `413` when the body is over 2 MiB ([ADR 0009](docs/adr/0009-maximum-webhook-body-size.md)), and `503` when
   the body or the message could not be written. Jira and Azure DevOps retry `503` ([ADR 0007](docs/adr/0007-webhook-receiver-status-codes.md)).

@@ -77,7 +77,7 @@ public sealed class JiraClient : IJiraClient
     private async Task<string> GetAsync(string path, CancellationToken cancellationToken)
     {
         using var response = await _http.GetAsync(new Uri(path, UriKind.Relative), cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, "Jira GET " + What(path), itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, "Jira GET " + What(path), itemEndpoint: true, cancellationToken).ConfigureAwait(false);
         return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -88,7 +88,7 @@ public sealed class JiraClient : IJiraClient
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        TargetResponse.EnsureSuccess(response, $"Jira {method} {What(path)}", itemEndpoint: true);
+        await TargetResponse.EnsureSuccessAsync(response, $"Jira {method} {What(path)}", itemEndpoint: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Names the resource of a path for a log line: the issue or its transitions, without the key or a query.</summary>
