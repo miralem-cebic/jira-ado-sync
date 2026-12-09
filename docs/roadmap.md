@@ -107,8 +107,9 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
 - [~] Record one real delivery per event type (Jira webhook, ADO service hook) and keep it as a fixture without personal
   data. Confirm the `X-Hub-Signature` format of Jira (ADR 0006), and whether `resource.revision.fields` carries the full
   state. First ADO deliveries recorded: `workitem.updated` carries the full state, and `revisedBy` has only `id`, `name`
-  and `url`, so the parser now reads the unique name from `name`. Open: the `workitem.created` shape (the parser drops
-  it today) and a real Jira delivery
+  and `url`, so the parser now reads the unique name from `name`. `workitem.created` is read from the plain values of
+  `resource.fields` (#35), after the documented shape; still to confirm against a real delivery. Open: a real Jira
+  delivery
 - - [ ] Confirm the size of real deliveries against the 2 MiB limit of ADR 0009. Raise the limit with a new ADR if Jira
   needs more
 - - [ ] Record real Jira and ADO REST responses (issue read, transition, work item read, PATCH) and replace the

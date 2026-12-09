@@ -40,7 +40,9 @@ public static class AdoWebhookParser
             return null;
         }
 
-        var fields = MergeFields(resource, out var hasFullState);
+        var fields = eventType == "workitem.created"
+            ? CreatedFields(resource, out var hasFullState)
+            : MergeFields(resource, out hasFullState);
 
         var workItemId = JsonHelpers.GetScalarText(resource, "workItemId")
             ?? JsonHelpers.GetScalarText(resource, "id");
@@ -139,6 +141,25 @@ public static class AdoWebhookParser
         }
 
         return merged;
+    }
+
+    /// <summary>
+    /// The field values of a created work item (#35): in "Work item created" the resource is the work item itself, and
+    /// resource.fields holds the plain values of the whole item, not changes with oldValue and newValue.
+    /// </summary>
+    private static Dictionary<string, JsonElement> CreatedFields(JsonElement resource, out bool hasFullState)
+    {
+        var fields = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        hasFullState = JsonHelpers.TryGetObject(resource, "fields", out var plainFields);
+        if (hasFullState)
+        {
+            foreach (var property in plainFields.EnumerateObject())
+            {
+                fields[property.Name] = property.Value;
+            }
+        }
+
+        return fields;
     }
 
     /// <summary>
