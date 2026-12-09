@@ -127,6 +127,8 @@ validate it against [config/config.schema.json](config/config.schema.json). The 
 `SYNC_CONFIG_JSON` when that is set, otherwise from the file that `SYNC_CONFIG_PATH` names, otherwise from `config.json`
 next to the app ([ADR 0014](docs/adr/0014-configuration-from-an-app-setting.md)). In Azure the app setting is the way:
 a change in the portal needs no new package. The loader rejects unknown properties and reports every error at once.
+Check a configuration before it is applied with `dotnet JiraAdoSync.Functions.dll --check-config <file>` (or `-` for
+standard input); `scripts/deploy-azure.sh` runs it before it changes anything in Azure.
 
 | Key | Meaning |
 |---|---|
