@@ -129,7 +129,7 @@ the sync's own write ends as `EchoSuppressed` or `NoChange`. The core tests prov
   uploads the code with the configuration and checks it with an unsigned and a signed delivery. The workflow `Deploy`
   runs it with OpenID Connect. Tested against stubbed commands; the first run against a real subscription is open
 - [x] Manual deployment in the Azure portal, documented step by step ([deployment.md](deployment.md), option C)
-- [ ] Alert on the poison queue (ADR 0010), as part of the template
+- [x] Alert on the poison queue (ADR 0010), as part of the template, with alerts on failed processing and webhook 5xx
 - [~] Repeatable end-to-end run in the sandbox for both directions, the echo case and a duplicate delivery. Jira to
   ADO is done against a real ADO organization, with signed Jira deliveries sent by hand: a labelled issue created its
   work item, a change updated it, the same delivery again ended as `NoChange`, the work item's echo as
