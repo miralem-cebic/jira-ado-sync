@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="How jira-ado-sync keeps Jira Cloud and Azure DevOps in step, how to set it up, and a builder for its configuration.">
+  <title>jira-ado-sync: how it works, setup and configuration</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 11h16l-4-4M26 21H10l4 4' fill='none' stroke='%232563eb' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="#">
+        <svg aria-hidden="true" viewBox="0 0 32 32" width="22" height="22"><path d="M6 11h16l-4-4M26 21H10l4 4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        jira-ado-sync
+      </a>
+      <nav aria-label="Sections">
+        <a href="#how">How it works</a>
+        <a href="#setup">Set it up</a>
+        <a href="#configure">Configure</a>
+        <a href="https://github.com/miralem-cebic/jira-ado-sync">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <h1>Jira Cloud and Azure DevOps, kept in step</h1>
+      <p class="lead">
+        jira-ado-sync is an Azure Function that syncs Jira issues and Azure DevOps work items in both directions:
+        title, description and status. Changes arrive by webhook, a pure engine decides, and the sync never echoes its
+        own writes.
+      </p>
+      <p class="note">
+        The project is not production-ready yet: its Azure DevOps side runs on Azure, the Jira side comes next. See the
+        <a href="https://github.com/miralem-cebic/jira-ado-sync/blob/main/docs/roadmap.md">roadmap</a>.
+      </p>
+      <div class="hero-links">
+        <a class="button primary" href="#how">See how it works</a>
+        <a class="button" href="#configure">Build a configuration</a>
+      </div>
+    </section>
+
+    <section id="how" class="band" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <p class="section-lead">
+        Step through one change. Each step lights up the parts that take part and says why they work that way.
+      </p>
+
+      <div class="walkthrough">
+        <figure class="diagram" aria-labelledby="diagram-caption">
+          <svg viewBox="0 0 1000 600" role="img" aria-labelledby="diagram-title diagram-desc">
+            <title id="diagram-title">Architecture of jira-ado-sync</title>
+            <desc id="diagram-desc">Jira Cloud and Azure DevOps send webhooks to two receivers in an Azure Function App. The
+              receivers store each body in a blob and enqueue it. A queue-triggered processor reads the body, loads the pair
+              from the SyncItems table, asks the sync engine, writes the other side and saves the new state.</desc>
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" class="arrow-head"/>
+              </marker>
+            </defs>
+
+            <rect class="frame" x="225" y="20" width="550" height="330" rx="16"/>
+            <text class="frame-label" x="245" y="46">Azure Function App</text>
+            <rect class="frame" x="225" y="390" width="550" height="190" rx="16"/>
+            <text class="frame-label" x="245" y="416">Azure Storage</text>
+
+            <g class="edges">
+              <path id="e-jira-in" d="M190 95 H243"/>
+              <path id="e-ado-in" d="M810 95 H757"/>
+              <path id="e-jiraIn-storage" d="M245 115 H235 V388"/>
+              <path id="e-adoIn-storage" d="M755 115 H765 V388"/>
+              <path id="e-queue-proc" d="M470 428 V247"/>
+              <path id="e-proc-blob" d="M340 247 V428"/>
+              <path id="e-proc-engine" d="M500 205 H558"/>
+              <path id="e-proc-table" d="M500 232 H530 V300 H675 V428"/>
+              <path id="e-proc-ado" class="write" d="M440 173 V152 H895 V142"/>
+              <path id="e-proc-jira" class="write" d="M330 173 V152 H105 V142"/>
+            </g>
+
+            <g id="n-jira" class="node external" tabindex="0" role="button" aria-label="Jira Cloud">
+              <rect x="20" y="60" width="170" height="80" rx="12"/>
+              <text x="105" y="94" class="node-title">Jira Cloud</text>
+              <text x="105" y="116" class="node-sub">issues</text>
+            </g>
+            <g id="n-ado" class="node external" tabindex="0" role="button" aria-label="Azure DevOps">
+              <rect x="810" y="60" width="170" height="80" rx="12"/>
+              <text x="895" y="94" class="node-title">Azure DevOps</text>
+              <text x="895" y="116" class="node-sub">work items</text>
+            </g>
+            <g id="n-jiraIn" class="node" tabindex="0" role="button" aria-label="Jira webhook receiver">
+              <rect x="245" y="60" width="235" height="70" rx="10"/>
+              <text x="362" y="90" class="node-title">Jira receiver</text>
+              <text x="362" y="111" class="node-sub">POST /api/webhooks/jira</text>
+            </g>
+            <g id="n-adoIn" class="node" tabindex="0" role="button" aria-label="Azure DevOps service hook receiver">
+              <rect x="520" y="60" width="235" height="70" rx="10"/>
+              <text x="637" y="90" class="node-title">ADO receiver</text>
+              <text x="637" y="111" class="node-sub">POST /api/webhooks/ado</text>
+            </g>
+            <g id="n-proc" class="node" tabindex="0" role="button" aria-label="Delivery processor">
+              <rect x="300" y="175" width="200" height="70" rx="10"/>
+              <text x="400" y="205" class="node-title">Processor</text>
+              <text x="400" y="226" class="node-sub">queue trigger</text>
+            </g>
+            <g id="n-engine" class="node core" tabindex="0" role="button" aria-label="Sync engine">
+              <rect x="560" y="175" width="195" height="70" rx="10"/>
+              <text x="657" y="205" class="node-title">Sync engine</text>
+              <text x="657" y="226" class="node-sub">pure decision</text>
+            </g>
+            <g id="n-blob" class="node store" tabindex="0" role="button" aria-label="Blob container raw-deliveries">
+              <rect x="245" y="430" width="160" height="120" rx="10"/>
+              <text x="325" y="482" class="node-title">Blob</text>
+              <text x="325" y="504" class="node-sub">raw-deliveries</text>
+            </g>
+            <g id="n-queue" class="node store" tabindex="0" role="button" aria-label="Queue sync-deliveries">
+              <rect x="420" y="430" width="160" height="120" rx="10"/>
+              <text x="500" y="482" class="node-title">Queue</text>
+              <text x="500" y="504" class="node-sub">sync-deliveries</text>
+            </g>
+            <g id="n-table" class="node store" tabindex="0" role="button" aria-label="Table SyncItems">
+              <rect x="595" y="430" width="160" height="120" rx="10"/>
+              <text x="675" y="482" class="node-title">Table</text>
+              <text x="675" y="504" class="node-sub">SyncItems</text>
+            </g>
+          </svg>
+          <figcaption id="diagram-caption">Select a part of the diagram to read what it does. Dashed arrows are writes to Jira and Azure DevOps.</figcaption>
+        </figure>
+
+        <div class="story">
+          <div class="scenario" role="radiogroup" aria-label="Scenario">
+            <button type="button" role="radio" data-scenario="jira" aria-checked="true">A change in Jira</button>
+            <button type="button" role="radio" data-scenario="ado" aria-checked="false">A change in Azure DevOps</button>
+          </div>
+          <article class="step-card" aria-live="polite">
+            <p class="step-count" id="step-count"></p>
+            <h3 id="step-title"></h3>
+            <div id="step-body"></div>
+            <ul class="refs" id="step-refs"></ul>
+          </article>
+          <div class="step-controls">
+            <button type="button" class="button" id="step-prev">Back</button>
+            <div class="dots" id="step-dots" aria-hidden="true"></div>
+            <button type="button" class="button primary" id="step-next">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="playground" aria-labelledby="engine-title">
+        <div>
+          <h3 id="engine-title">Try the engine</h3>
+          <p>
+            The engine checks every change in a fixed order, and the first check that stops it decides. Set what is true
+            for a change and see where it ends. The engine itself is plain code without I/O, in
+            <a href="https://github.com/miralem-cebic/jira-ado-sync/blob/main/src/JiraAdoSync.Core/Sync/SyncEngine.cs"><code>SyncEngine.cs</code></a>.
+          </p>
+          <fieldset class="engine-inputs" id="engine-inputs">
+            <legend class="visually-hidden">What is true for the change</legend>
+          </fieldset>
+        </div>
+        <div>
+          <ol class="checks" id="engine-checks"></ol>
+          <p class="verdict" id="engine-verdict" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup" class="band alt" aria-labelledby="setup-title">
+      <h2 id="setup-title">Set it up</h2>
+      <p class="section-lead">
+        Nine steps from an empty subscription to the first synced item. Tick them off as you go; the list is kept in
+        this browser only. The URLs, projects and label below come from your <a href="#configure">configuration</a>.
+      </p>
+      <div class="setup-head">
+        <label class="field inline">
+          <span>Function App host</span>
+          <input id="host" type="text" spellcheck="false" autocomplete="off" placeholder="func-jira-ado-sync-abc123.azurewebsites.net">
+        </label>
+        <div class="progress" aria-live="polite">
+          <div class="progress-bar"><span id="setup-bar"></span></div>
+          <span id="setup-progress"></span>
+        </div>
+      </div>
+      <ol class="setup-steps" id="setup-steps"></ol>
+    </section>
+
+    <section id="configure" class="band" aria-labelledby="configure-title">
+      <h2 id="configure-title">Configure</h2>
+      <p class="section-lead">
+        Build the value of the app setting <code>SYNC_CONFIG_JSON</code>. The checks are those of the host's loader, so
+        what is green here starts. The configuration holds no secrets: it names the app settings that hold them.
+        Everything stays in this browser.
+      </p>
+
+      <div class="builder">
+        <form id="builder-form" class="builder-form" novalidate></form>
+
+        <aside class="output" aria-labelledby="output-title">
+          <div class="output-head">
+            <h3 id="output-title">Your configuration</h3>
+            <div class="tabs" role="tablist" aria-label="Format">
+              <button type="button" role="tab" id="tab-pretty" aria-selected="true" aria-controls="json-out">config.json</button>
+              <button type="button" role="tab" id="tab-setting" aria-selected="false" aria-controls="json-out">App setting value</button>
+            </div>
+          </div>
+          <div class="findings" id="findings" aria-live="polite"></div>
+          <pre id="json-out" class="json" tabindex="0" role="tabpanel" aria-labelledby="tab-pretty"></pre>
+          <div class="output-actions">
+            <button type="button" class="button primary" id="copy-json">Copy</button>
+            <button type="button" class="button" id="download-json">Download config.json</button>
+            <button type="button" class="button" id="import-json">Import</button>
+            <input type="file" id="import-file" accept="application/json,.json" hidden>
+          </div>
+          <div class="output-actions secondary">
+            <button type="button" class="link" id="load-example">Load the example</button>
+            <button type="button" class="link" id="clear-config">Start empty</button>
+          </div>
+          <details class="apply">
+            <summary>Apply it</summary>
+            <p>Check it with the host's own loader before you apply it; an invalid value stops the Function:</p>
+            <pre class="cmd"><code>dotnet publish/JiraAdoSync.Functions.dll --check-config config.json</code></pre>
+            <p>
+              Then pass the file to <code>scripts/deploy-azure.sh</code>, which runs the same check and sets the app
+              setting, or paste the app setting value into <em>Environment variables</em> of the Function App in the
+              portal. Details in
+              <a href="https://github.com/miralem-cebic/jira-ado-sync/blob/main/docs/deployment.md">docs/deployment.md</a>.
+            </p>
+          </details>
+          <p class="status" id="builder-status" role="status"></p>
+        </aside>
+      </div>
+
+      <dialog id="import-dialog" aria-labelledby="import-title">
+        <form method="dialog" class="import-form">
+          <h3 id="import-title">Import a configuration</h3>
+          <p>Paste a configuration, or choose a file. Properties the host does not know are left out and listed.</p>
+          <textarea id="import-text" rows="12" spellcheck="false" aria-label="Configuration JSON"></textarea>
+          <p class="import-error" id="import-error" role="alert"></p>
+          <div class="output-actions">
+            <button type="button" class="button primary" id="import-apply">Import</button>
+            <button type="button" class="button" id="import-choose">Choose a file</button>
+            <button value="cancel" class="button">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <p>
+      jira-ado-sync is MIT licensed. Architecture in
+      <a href="https://github.com/miralem-cebic/jira-ado-sync/blob/main/docs/DESIGN.md">DESIGN.md</a>, decisions in
+      <a href="https://github.com/miralem-cebic/jira-ado-sync/tree/main/docs/adr">docs/adr</a>.
+    </p>
+  </footer>
+</body>
+</html>

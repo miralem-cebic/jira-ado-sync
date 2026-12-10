@@ -23,6 +23,8 @@ jobs:
       - run: shellcheck scripts/*.sh
       # Changelog fragments (changelog.d/README.md): names and content.
       - run: python3 scripts/changelog.py check
+      # The configuration builder of the project site (ADR 0021): it reproduces the shipped example and the loader's rules.
+      - run: node --test site/config.test.mjs
       # Locked restore, build (warnings are errors), tests, dotnet format --verify-no-changes.
       - run: scripts/verify.sh
       # SEC-002: the release attaches this SBOM. Writing it here too means a broken SBOM step shows up in the pull

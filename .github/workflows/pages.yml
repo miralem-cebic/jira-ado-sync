@@ -1,0 +1,50 @@
+name: Pages
+
+# Publishes the project site (site/, ADR 0021) at https://miralem-cebic.github.io/jira-ado-sync/. Settings, Pages,
+# Source must be "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'config/config.example.json'
+      - 'config/config.schema.json'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The builder must still reproduce the shipped example and the loader's rules.
+      - run: node --test site/config.test.mjs
+      # No build step: the page, and the example and schema it loads from config/ next to it. The tests stay out.
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/config
+          cp site/*.html site/*.css site/*.js _site/
+          cp config/config.example.json config/config.schema.json _site/config/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

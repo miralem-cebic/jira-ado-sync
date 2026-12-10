@@ -16,6 +16,9 @@ It is built as a DevOps tool for developers: a team installs it in its own Azure
 workflow run, configures it in one file, and runs it with the runbooks in this repository. The sync, its Azure
 resources and its deployment are all code here.
 
+The [project site](https://miralem-cebic.github.io/jira-ado-sync/) steps through the architecture, leads through the
+setup and builds the configuration in the browser, with the checks of the host's loader.
+
 > **Status:** Phase 1 (walking skeleton) is done in code and covered by tests. Phase 2 (real systems) is under way: a
 > first installation runs on Azure (Flex Consumption), and its Azure DevOps side is connected. Against a real Azure
 > DevOps organization, signed Jira deliveries created a work item for a labelled issue, updated it, and the work item's
@@ -123,7 +126,8 @@ names the setting, never its value.
 ## Configuration
 
 Non-secret settings are one JSON document. Start from [config/config.example.json](config/config.example.json) and
-validate it against [config/config.schema.json](config/config.schema.json). The host reads it from the app setting
+validate it against [config/config.schema.json](config/config.schema.json), or build it with the
+[configuration builder](https://miralem-cebic.github.io/jira-ado-sync/#configure) of the project site. The host reads it from the app setting
 `SYNC_CONFIG_JSON` when that is set, otherwise from the file that `SYNC_CONFIG_PATH` names, otherwise from `config.json`
 next to the app ([ADR 0014](docs/adr/0014-configuration-from-an-app-setting.md)). In Azure the app setting is the way:
 a change in the portal needs no new package. The loader rejects unknown properties and reports every error at once.
@@ -262,6 +266,7 @@ describes how to switch it.
 | `src/JiraAdoSync.Functions/` | Azure Functions host: HTTP triggers, queue trigger, start-up configuration |
 | `tests/` | Unit and integration tests (xUnit v3), one project per layer |
 | `config/` | JSON Schema and example configuration |
+| `site/` | The [project site](https://miralem-cebic.github.io/jira-ado-sync/) on GitHub Pages ([ADR 0021](docs/adr/0021-a-project-site-on-github-pages-without-a-build-step.md)): architecture walkthrough, setup checklist, configuration builder. Plain HTML, CSS and JavaScript; tested with `node --test site/config.test.mjs`, previewed with `python3 -m http.server` at the repository root and `/site/` |
 | `infra/` | Bicep template of the Azure resources, with an example parameters file |
 | `scripts/` | `verify.sh` (the gate), `sbom.sh` (the SBOM of a release), `check-infra.sh`, `deploy-azure.sh`, `smoke-local.py`, `replay-poison.py`, `apply-repo-settings.sh`, `changelog.py` (changelog fragments in `changelog.d/`) |
 | `docs/` | [Design](docs/DESIGN.md), [roadmap](docs/roadmap.md), [running locally](docs/running-locally.md), [deployment](docs/deployment.md), [choosing what is synced](docs/jira-sync-button.md), [decisions](docs/adr/README.md), [runbooks](docs/runbooks/poison-queue.md), [dependencies](docs/dependencies.md) |
@@ -272,7 +277,8 @@ The working agreement (test first, invariants, definition of done) is in [CLAUDE
 
 The quality rules follow [engineering-baseline](https://github.com/miralem-cebic/engineering-baseline). [baseline.json](baseline.json)
 sets the profile: ecosystem `csharp`, topology `hosted-db`, surface `api` (a webhook API without browser content, so the API
-header rules apply instead of the static-site ones). CI runs the conformance check of release v0.6.0 in strict mode; locally:
+header rules apply instead of the static-site ones). The project site in `site/` is documentation on GitHub Pages next to
+the product, not one of its surfaces (ADR 0021). CI runs the conformance check of release v0.6.0 in strict mode; locally:
 
 ```bash
 npx github:miralem-cebic/engineering-baseline check

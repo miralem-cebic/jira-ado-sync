@@ -13,6 +13,7 @@ dotnet build JiraAdoSync.slnx -c Release            # zero warnings, they are er
 dotnet test --solution JiraAdoSync.slnx -c Release  # xUnit v3 on Microsoft.Testing.Platform
 dotnet format JiraAdoSync.slnx --verify-no-changes  # formatting and code style
 npx github:miralem-cebic/engineering-baseline check # conformance with the baseline (Node 22+)
+node --test site/config.test.mjs                    # the configuration builder of the project site
 ```
 
 After changing a package version in `Directory.Packages.props`, run `dotnet restore JiraAdoSync.slnx` once without
@@ -60,6 +61,7 @@ Bicep check (`scripts/check-infra.sh`, job `infra`), `pr-title` and `conformance
 | `src/JiraAdoSync.Core/Model/` | Side-neutral types: `CanonicalItem`, `SyncEvent`, `SyncState` |
 | `tests/JiraAdoSync.Core.Tests/` | Unit tests; the shipped `config.example.json` is tested too |
 | `config/` | JSON Schema and example configuration |
+| `site/` | Project site on GitHub Pages (ADR 0021). `site/config.js` mirrors the loader's rules: change it with them |
 | `changelog.d/` | One changelog fragment per pull request, collected at release by `scripts/changelog.py` |
 | `infra/`, `scripts/deploy-azure.sh` | Azure resources in Bicep and the deployment ([docs/deployment.md](docs/deployment.md)) |
 | `docs/DESIGN.md`, `docs/roadmap.md`, `docs/adr/` | Architecture, plan and decisions (`/add-adr`) |

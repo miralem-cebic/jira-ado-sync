@@ -40,7 +40,8 @@ The template parameter `appSettingNames` changes them.
 - **Rights.** Contributor and Role Based Access Control Administrator (or Owner) on the resource group. The template
   assigns two Key Vault roles.
 - **Region.** It must offer the Flex Consumption plan: `az functionapp list-flexconsumption-locations -o table`.
-- **Configuration.** A file made from [config.example.json](../config/config.example.json) with real values, kept out
+- **Configuration.** A file made from [config.example.json](../config/config.example.json) with real values, or
+  built with the [configuration builder](https://miralem-cebic.github.io/jira-ado-sync/#configure), kept out
   of the repository (`config/config.json` is git-ignored). Until the Jira service account exists,
   `jira.serviceAccountId` may hold a placeholder: nothing is written while no pair is linked and no mapping has
   `createInAdo` (README, "Linking items").
