@@ -29,3 +29,4 @@ The initial design (Azure Function, Table Storage, loop prevention, last write w
 | [0018](0018-keep-a-parked-jira-issue-parked.md) | Keep a parked Jira issue parked | Accepted |
 | [0019](0019-remember-the-newest-event-of-each-side.md) | Remember the newest event of each side | Accepted |
 | [0020](0020-give-a-target-write-a-deadline-shorter-than-its-lease.md) | Give a target write a deadline shorter than its lease | Accepted |
+| [0021](0021-a-project-site-on-github-pages-without-a-build-step.md) | A project site on GitHub Pages, without a build step | Accepted |
