@@ -206,7 +206,8 @@ public sealed class SyncProcessor
     /// <summary>
     /// Creates the work item and the pair (ADR 0013). A work item from an earlier attempt is adopted and brought up to
     /// date. The pair is saved as a new row, which only one writer can do; the loser deletes a work item it created
-    /// itself and reports a conflict, so that the change is retried against the stored pair.
+    /// itself, unless the winner adopted that work item (#78), and reports a conflict, so that the change is retried
+    /// against the stored pair.
     /// </summary>
     private async Task<SyncOutcome> CreateAsync(
         SourceChange change,
@@ -239,11 +240,21 @@ public sealed class SyncProcessor
             return new SyncOutcome.Created(workItemId);
         }
 
-        if (adopted is null)
+        // The winner may have found the work item created here by its tag and adopted it; then its pair holds it, and it
+        // stays (#78). The save inserts the row, so it fails only when the winner's row exists already.
+        if (adopted is null
+            && !await StoredPairHoldsAsync(mapping.Id, jiraKey, workItemId, cancellationToken).ConfigureAwait(false))
         {
             await _ado.DeleteAsync(workItemId, mapping, cancellationToken).ConfigureAwait(false);
         }
 
         return new SyncOutcome.Conflict();
+    }
+
+    /// <summary>True when the stored pair of <paramref name="jiraKey"/> holds the work item <paramref name="workItemId"/>.</summary>
+    private async Task<bool> StoredPairHoldsAsync(string mappingId, string jiraKey, string workItemId, CancellationToken cancellationToken)
+    {
+        var stored = await _store.FindByJiraKeyAsync(mappingId, jiraKey, cancellationToken).ConfigureAwait(false);
+        return string.Equals(stored?.State.AdoWorkItemId, workItemId, StringComparison.Ordinal);
     }
 }

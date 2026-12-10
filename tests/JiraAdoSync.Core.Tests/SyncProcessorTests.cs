@@ -277,6 +277,28 @@ public class SyncProcessorTests
     }
 
     [Fact]
+    public async Task AWorkItemThatTheWinnerAdoptedIsNotDeletedByTheLoser()
+    {
+        // The other processor found this one's new work item by its tag, adopted it and stored its pair first (#78).
+        var store = new InMemorySyncStateStore();
+        var ado = new FakeAdoClient
+        {
+            NextId = "102",
+            AfterCreate = () => store.Seed("proj", new SyncState("PROJ-1", "102", "hash-of-other", T0, Side.Jira)),
+        };
+        var processor = new SyncProcessor(new FakeJiraClient(), ado, store, TimeProvider.System);
+
+        var outcome = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
+        var retried = await processor.ProcessAsync(LabelledJiraChange(), CreatingMapping(), CancellationToken.None);
+
+        Assert.IsType<SyncOutcome.Conflict>(outcome);
+        Assert.Empty(ado.Deleted);
+        Assert.IsType<SyncOutcome.Written>(retried);
+        Assert.Equal("102", Assert.Single(ado.Applied).WorkItemId);
+        Assert.Equal("102", store.Get("proj", "PROJ-1")!.AdoWorkItemId);
+    }
+
+    [Fact]
     public async Task AdoptedWorkItemIsNeverDeletedWhenTheRaceIsLost()
     {
         var store = new InMemorySyncStateStore();
