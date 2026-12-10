@@ -79,7 +79,7 @@ Table `SyncItems`, one row per linked pair:
 | `LastSyncedHash` | Hash of the synced field set at last sync (see loop prevention) |
 | `TitleHash`, `DescriptionHash`, `StatusHash` | Hash of each synced field at last sync; only the fields whose hash changed are written |
 | `LastJiraStatus` | The Jira status the pair was last synced with; while it is in `ignoreJiraStates`, ADO events carry no status (ADR 0018) |
-| `LeasedUntil` | Set while a processor writes the pair's target (ADR 0016); a second processor waits for its retry |
+| `LeasedUntil` | Set while a processor writes the pair's target (ADR 0016); a second processor waits for its retry. The write ends within four minutes, before the lease does (ADR 0020) |
 | `JiraSeenAt`, `AdoSeenAt` | Time of the newest event of that side that matched the stored state and was newer than `LastChangedAt`; an older event of that side is stale (ADR 0019) |
 
 All four columns are required when a row is read. The three field hashes are optional: a row saved before they existed
@@ -126,7 +126,7 @@ Webhooks can be delivered more than once, so processing is idempotent by design.
 
 ## 7. Conflict policy
 
-- **v1 `lastWriteWins`:** the change with the newer timestamp wins. Jira uses `updated`, ADO uses `ChangedDate`. Clock skew is handled by comparing against the last synced value, not wall-clock time. Two more guards keep an older change from overwriting a newer one (ADR 0016): only one processor writes a pair at a time (a lease on its row), and a client leaves out a synced field that someone else changed on the target after the event, by the target's changelog or updates; the target's own event then carries that newer value to the source. An event is also stale when a newer event of its own side matched the stored state: its change was undone on its side before it was synced (ADR 0019). The other side's events are not affected by that.
+- **v1 `lastWriteWins`:** the change with the newer timestamp wins. Jira uses `updated`, ADO uses `ChangedDate`. Clock skew is handled by comparing against the last synced value, not wall-clock time. Two more guards keep an older change from overwriting a newer one (ADR 0016): only one processor writes a pair at a time (a lease on its row, and a write that is cancelled before the lease runs out, ADR 0020), and a client leaves out a synced field that someone else changed on the target after the event, by the target's changelog or updates; the target's own event then carries that newer value to the source. An event is also stale when a newer event of its own side matched the stored state: its change was undone on its side before it was synced (ADR 0019). The other side's events are not affected by that.
 - **Planned `sourceOfTruthPerField`:** a field is owned by one side (e.g. status from ADO, description from Jira).
 - **Planned `flagForReview`:** if both sides changed since last sync, add a comment on both items and skip the write.
 

@@ -10,15 +10,22 @@ internal sealed class FakeJiraClient : IJiraClient
 
     public Exception? FailWith { get; init; }
 
-    public Task ApplyAsync(string issueKey, CanonicalItem item, DateTimeOffset changedAt, CancellationToken cancellationToken)
+    /// <summary>A write that only ends when its token is cancelled, as a write stuck in rate limits would (#79).</summary>
+    public bool WaitUntilCancelled { get; init; }
+
+    public async Task ApplyAsync(string issueKey, CanonicalItem item, DateTimeOffset changedAt, CancellationToken cancellationToken)
     {
         if (FailWith is not null)
         {
             throw FailWith;
         }
 
+        if (WaitUntilCancelled)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+        }
+
         Applied.Add((issueKey, item, changedAt));
-        return Task.CompletedTask;
     }
 }
 
@@ -28,6 +35,9 @@ internal sealed class FakeAdoClient : IAdoClient
 
     /// <summary>Runs inside a write, before it is recorded, e.g. to let another processor try the same pair (#26).</summary>
     public Func<Task>? DuringApply { get; set; }
+
+    /// <summary>A write that only ends when its token is cancelled, as a write stuck in rate limits would (#79).</summary>
+    public bool WaitUntilCancelled { get; init; }
 
     public List<(string JiraKey, string WorkItemType, CanonicalItem Item)> Created { get; } = [];
 
@@ -85,6 +95,11 @@ internal sealed class FakeAdoClient : IAdoClient
         if (DuringApply is { } during)
         {
             await during().ConfigureAwait(false);
+        }
+
+        if (WaitUntilCancelled)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         }
 
         Applied.Add((workItemId, item, changedAt));

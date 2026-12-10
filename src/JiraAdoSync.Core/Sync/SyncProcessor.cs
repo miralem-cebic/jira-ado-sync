@@ -20,10 +20,17 @@ public sealed class SyncProcessor
     private readonly TimeProvider _time;
 
     /// <summary>
-    /// How long a processor holds a pair while it writes the target (#26). Longer than the slowest write with the retries of
-    /// ADR 0005; a lease left by a crash blocks at most this long.
+    /// How long a processor holds a pair while it writes the target (#26). The write ends by <see cref="WriteDeadline"/>,
+    /// before the lease runs out (#79); a lease left by a crash blocks at most this long.
     /// </summary>
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long the write to the target may take (#79, ADR 0020). Four requests to Jira with the retries of ADR 0005 can
+    /// take longer than <see cref="LeaseDuration"/>; a write still running at this deadline is cancelled, a minute before
+    /// the lease runs out, so that no second processor writes the pair at the same time.
+    /// </summary>
+    public static readonly TimeSpan WriteDeadline = LeaseDuration - TimeSpan.FromMinutes(1);
 
     /// <param name="jira">Writes to Jira.</param>
     /// <param name="ado">Writes to Azure DevOps.</param>
@@ -157,15 +164,7 @@ public sealed class SyncProcessor
             return new SyncOutcome.Conflict();
         }
 
-        if (change.Source == Side.Jira)
-        {
-            await _ado.ApplyAsync(state.AdoWorkItemId, apply.Item, mapping, change.Event.ChangedAt, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        else
-        {
-            await _jira.ApplyAsync(state.JiraKey, apply.Item, change.Event.ChangedAt, cancellationToken).ConfigureAwait(false);
-        }
+        await WriteTargetAsync(change, state, apply.Item, mapping, cancellationToken).ConfigureAwait(false);
 
         // The seen times stay (#77): a write from one side says nothing about what the other side showed.
         var updated = state with
@@ -179,6 +178,42 @@ public sealed class SyncProcessor
 
         var saved = await _store.TrySaveAsync(mapping.Id, updated, leaseETag, cancellationToken).ConfigureAwait(false);
         return saved ? new SyncOutcome.Written() : new SyncOutcome.Conflict();
+    }
+
+    /// <summary>
+    /// Writes <paramref name="item"/> to the other side of the pair, within <see cref="WriteDeadline"/> (#79). A write that
+    /// runs into the deadline throws <see cref="TimeoutException"/>, and the queue retries the change once the lease has
+    /// run out. A cancellation by the caller stays a cancellation.
+    /// </summary>
+    private async Task WriteTargetAsync(
+        SourceChange change,
+        SyncState state,
+        CanonicalItem item,
+        ProjectMapping mapping,
+        CancellationToken cancellationToken)
+    {
+        using var deadline = new CancellationTokenSource(WriteDeadline, _time);
+        using var write = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        try
+        {
+            if (change.Source == Side.Jira)
+            {
+                await _ado.ApplyAsync(state.AdoWorkItemId, item, mapping, change.Event.ChangedAt, write.Token)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                await _jira.ApplyAsync(state.JiraKey, item, change.Event.ChangedAt, write.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException cancelled)
+            when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                "The write to the target did not finish before its deadline, which ends before the lease on the pair (#79). "
+                + "The queue retries it.",
+                cancelled);
+        }
     }
 
     /// <summary>
