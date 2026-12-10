@@ -93,7 +93,7 @@ query, and its next save writes the index row.
 ## 5. Sync flow
 
 1. Event arrives from one side (source).
-2. Look up the pair in `SyncItems`. If none exists and a Jira issue carries the label of a mapping with `createInAdo`, create the ADO work item and store the pair (ADR 0013): adopt a work item with the tag `jira:<key>` from an earlier attempt, or create one; then save the pair as a new row, which one writer wins. A loser deletes the work item it created and retries against the stored pair. Without a pair and without the label, stop (`NotLinked`).
+2. Look up the pair in `SyncItems`. If none exists and a Jira issue carries the label of a mapping with `createInAdo`, create the ADO work item and store the pair (ADR 0013): adopt a work item with the tag `jira:<key>` from an earlier attempt, or create one; then save the pair as a new row, which one writer wins. A loser deletes the work item it created, unless the winner adopted that same work item by its tag (#78), and retries against the stored pair. Without a pair and without the label, stop (`NotLinked`).
 3. Compare the event's changed fields with `LastSyncedHash`. If nothing in the synced field set changed, stop. An event
    newer than anything its side showed before stores its time as that side's seen time first (ADR 0019).
 4. Apply the status and field mapping from the config to the target.
